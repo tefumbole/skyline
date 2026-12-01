@@ -4842,12 +4842,20 @@
             <div id="sky-order-pop-body"></div>
             <button type="button" class="stay" id="sky-order-pop-close">Dismiss all</button>
         </div>
+        @php
+            $stationAlarm = auth()->check() && ! auth()->user()->hasFullAdminAccess() && (
+                \App\Services\Restaurant\RestaurantAccess::can(auth()->user(), 'kitchen-orders')
+                || \App\Services\Restaurant\RestaurantAccess::can(auth()->user(), 'bar-orders')
+                || \App\Services\Restaurant\RestaurantAccess::can(auth()->user(), 'orders-restaurant-index')
+                || \App\Services\Restaurant\RestaurantAccess::can(auth()->user(), 'orders-bar-index')
+            );
+        @endphp
         <script>
             (function () {
                 var url = @json(route('restaurant.alerts'));
                 var openedUrl = @json(route('restaurant.alerts.opened'));
                 var csrf = (document.querySelector('meta[name="csrf-token"]') || {}).content || '';
-                var stationAlarm = @json(auth()->check() && ! auth()->user()->hasFullAdminAccess() && (\App\Services\Restaurant\RestaurantAccess::can(auth()->user(), 'kitchen-orders') || \App\Services\Restaurant\RestaurantAccess::can(auth()->user(), 'bar-orders') || \App\Services\Restaurant\RestaurantAccess::can(auth()->user(), 'orders-restaurant-index') || \App\Services\Restaurant\RestaurantAccess::can(auth()->user(), 'orders-bar-index')));
+                var stationAlarm = @json($stationAlarm);
                 var userId = @json((int) auth()->id());
                 var seenKey = 'skyline-order-seen-u' + userId;
                 var box = document.getElementById('sky-order-pop');

@@ -342,14 +342,21 @@
         </div>
         <p id="sky-board-new" class="sky-meta" hidden></p>
     </section>
+    @php
+        $orderFeedUrl = route('restaurant.feed');
+        $awaitingHref = route('restaurant.orders', ['lane' => $lane, 'tab' => 'awaiting']);
+        $acceptUrl = route('restaurant.accept', ['item' => 0]);
+        $denyUrl = route('restaurant.deny', ['item' => 0]);
+        $boardStatus = $tab === 'accepted' ? 'preparing' : $tab;
+    @endphp
     <script>
         (function () {
-            var feed = @json(route('restaurant.feed'));
+            var feed = @json($orderFeedUrl);
             var lane = @json($lane);
-            var tabStatus = @json($tab === 'accepted' ? 'preparing' : $tab);
-            var awaitingHref = @json(route('restaurant.orders', ['lane' => $lane, 'tab' => 'awaiting']));
-            var acceptUrl = @json(route('restaurant.accept', ['item' => 0]));
-            var denyUrl = @json(route('restaurant.deny', ['item' => 0]));
+            var tabStatus = @json($boardStatus);
+            var awaitingHref = @json($awaitingHref);
+            var acceptUrl = @json($acceptUrl);
+            var denyUrl = @json($denyUrl);
             var cursor = 0;
             var inflight = false;
             var delay = 3000;

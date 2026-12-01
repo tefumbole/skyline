@@ -9,7 +9,7 @@
   <meta name="description" content="">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="all,follow">
-  <link rel="manifest" href="{{url('manifest.json')}}">
+  @include('components.pwa')
   <link rel="icon" type="image/png" href="{{url('public/logo', $general_setting->site_logo)}}" />
   <!-- Bootstrap CSS-->
   <link rel="stylesheet" href="<?php echo asset('public/vendor/bootstrap/css/bootstrap.min.css') ?>" type="text/css">
@@ -157,19 +157,6 @@
 </body>
 
 </html>
-<script>
-  if ('serviceWorker' in navigator) {
-    window.addEventListener('load', function() {
-      navigator.serviceWorker.register('/saleproposmajed/service-worker.js').then(function(registration) {
-        // Registration was successful
-        console.log('ServiceWorker registration successful with scope: ', registration.scope);
-      }, function(err) {
-        // registration failed :(
-        console.log('ServiceWorker registration failed: ', err);
-      });
-    });
-  }
-</script>
 <script type="text/javascript">
   $('.admin-btn').on('click', function() {
     $("input[name='name']").focus().val('admin');

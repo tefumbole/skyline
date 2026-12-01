@@ -1,51 +1,38 @@
 {
-  "name": "FabyDevelopers",
-  "short_name": "FabyDevelopers",
-  "start_url": "/FabyDevelopers/",
-  "background_color": "#fff",
+  "id": "/",
+  "name": "Chill On The Hill",
+  "short_name": "Skyline",
+  "description": "Skyline Hotel Bamenda",
+  "start_url": "/",
+  "scope": "/",
   "display": "standalone",
-  "orientation": "portrait",
-  "status_bar": "black",
+  "orientation": "any",
+  "background_color": "#0c1830",
+  "theme_color": "#0c1830",
   "icons": [
     {
-      "src": "public/icons/icon-72x72.png",
+      "src": "/public/icons/skyline-192.png",
       "type": "image/png",
-      "sizes": "72x72"
+      "sizes": "192x192",
+      "purpose": "any"
     },
     {
-      "src": "public/icons/icon-96x96.png",
+      "src": "/public/icons/skyline-512.png",
       "type": "image/png",
-      "sizes": "96x96"
+      "sizes": "512x512",
+      "purpose": "any"
     },
     {
-      "src": "public/icons/icon-128x128.png",
+      "src": "/public/icons/skyline-192.png",
       "type": "image/png",
-      "sizes": "128x128"
+      "sizes": "192x192",
+      "purpose": "maskable"
     },
     {
-      "src": "public/icons/icon-144x144.png",
+      "src": "/public/icons/skyline-512.png",
       "type": "image/png",
-      "sizes": "144x144"
-    },
-    {
-      "src": "public/icons/icon-152x152.png",
-      "type": "image/png",
-      "sizes": "152x152"
-    },
-    {
-      "src": "public/icons/icon-192x192.png",
-      "type": "image/png",
-      "sizes": "192x192"
-    },
-    {
-      "src": "public/icons/icon-384x384.png",
-      "type": "image/png",
-      "sizes": "384x384"
-    },
-    {
-      "src": "public/icons/icon-512x512.png",
-      "type": "image/png",
-      "sizes": "512x512"
+      "sizes": "512x512",
+      "purpose": "maskable"
     }
   ]
 }

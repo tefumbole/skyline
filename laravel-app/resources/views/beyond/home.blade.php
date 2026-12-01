@@ -7,6 +7,7 @@
     <meta name="description" content="Skyline Hotel Bamenda presents Chill on the Hill, 24 December 2026 to 2 January 2027.">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <link rel="icon" href="{{ url('public/branding/skyline-logo.png') }}">
+    @include('components.pwa')
     @include('beyond.partials.site-chrome-style')
     <style>
         * { box-sizing: border-box; }

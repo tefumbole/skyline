@@ -21,6 +21,7 @@
     <meta name="description" content="@yield('meta_description', 'Beyond Enterprise — IT consultancy, networks, CCTV security, and professional sound/screen/lighting solutions.')">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <link rel="icon" href="{{ $siteLogoUrl }}">
+    @include('components.pwa')
     <script src="https://cdn.tailwindcss.com"></script>
     <script>
         tailwind.config = {

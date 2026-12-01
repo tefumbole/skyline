@@ -40,35 +40,37 @@ class AnnouncementPersonalization
      */
     public static function buildMessage($announcement, array $person, $isCc = false)
     {
-        $personalized = ! empty($announcement->personalized);
-        if (! $personalized) {
-            $person['name'] = '';
+        $phone = trim((string) (isset($person['phone']) ? $person['phone'] : ''));
+        $name = self::usableName(isset($person['name']) ? $person['name'] : '', $phone);
+        if ($phone === '' && empty($announcement->personalized)) {
+            $name = '';
         }
-        $person['name'] = self::usableName(isset($person['name']) ? $person['name'] : '', isset($person['phone']) ? $person['phone'] : '');
+        $person['name'] = $name;
         $institution = trim((string) ($announcement->header ?: ''));
         $reference = trim((string) ($announcement->reference ?? ''));
         $vars = self::recipientVars($person, $reference, $institution);
-        if ($person['name'] !== '') {
-            $vars['name'] = '*'.$person['name'].'*';
-            $vars['Name'] = '*'.$person['name'].'*';
+        if ($name !== '') {
+            $vars['name'] = '*'.$name.'*';
+            $vars['Name'] = '*'.$name.'*';
         }
 
         $body = trim(self::personalize($announcement->body ?: '', $vars));
         $footer = trim(self::personalize($announcement->footer ?: '', $vars));
-        $name = trim((string) ($person['name'] ?? ''));
-
-        $body = preg_replace('/^\s*Dear\s+[^,\n]*,\s*/iu', '', $body);
+        $body = preg_replace('/^\s*Dear\s+\*?\s*\*?\s*,\s*/iu', '', (string) $body);
         $body = trim($body);
         $header = trim(self::personalize($announcement->header ?: '', $vars));
+        $writtenGreeting = (bool) preg_match('/^\s*(dear|hello|hi|hey|good\s+(morning|afternoon|evening))\b/iu', $body);
 
         $msg = '';
         if ($header !== '') {
             $msg .= '📢 *'.$header."*\n\n";
         }
-        if ($personalized && $name !== '') {
-            $msg .= 'Dear *'.$name."*,\n\n";
-        } else {
-            $msg .= "Hello,\n\n";
+        if (! $writtenGreeting) {
+            if ($name !== '') {
+                $msg .= 'Dear *'.$name."*,\n\n";
+            } else {
+                $msg .= "Hello,\n\n";
+            }
         }
         if ($isCc) {
             $msg .= "You have been copied on this announcement.\n\n";

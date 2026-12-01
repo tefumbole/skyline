@@ -725,10 +725,15 @@ window.AN_PRESELECT = @json([
         var body = esc(document.getElementById('an-preview-body').value || '');
         var shownName = name ? '<strong>'+esc(name)+'</strong>' : '';
         body = body.replace(/\{name\}/ig, shownName).replace(/\{phone\}/ig, esc(phone)).replace(/\{date\}/ig, new Date().toLocaleDateString());
-        body = body.replace(/^\s*Dear\s+[^,\n]*,\s*/i, '').trim();
+        var plain = body.replace(/<[^>]+>/g, '');
+        if (/^\s*Dear\s*,\s*/i.test(plain)) {
+            body = body.replace(/^\s*Dear\s*,\s*/i, '').trim();
+            plain = body.replace(/<[^>]+>/g, '');
+        }
+        var writtenGreeting = /^\s*(dear|hello|hi|hey|good\s+(morning|afternoon|evening))\b/i.test(plain);
         var html = '';
         if (header) html += '<div style="font-size:17px;font-weight:700;margin-bottom:12px;">📢 '+esc(header)+'</div>';
-        html += '<div style="margin-bottom:12px;">'+(name ? 'Dear <strong>'+esc(name)+'</strong>,' : 'Hello,')+'</div>';
+        if (!writtenGreeting) html += '<div style="margin-bottom:12px;">'+(name ? 'Dear <strong>'+esc(name)+'</strong>,' : 'Hello,')+'</div>';
         html += '<div style="white-space:pre-wrap;line-height:1.5;">'+body+'</div>';
         if (footer) html += '<div style="margin-top:14px;color:#64748b;font-style:italic;">'+esc(footer)+'</div>';
         return html;

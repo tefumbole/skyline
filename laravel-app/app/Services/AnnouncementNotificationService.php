@@ -50,9 +50,10 @@ class AnnouncementNotificationService extends Controller
         $reference = trim((string) ($announcement->reference ?? ''));
         $header = trim((string) ($announcement->header ?? ''));
 
+        $person['name'] = $name;
         $vars = AnnouncementPersonalization::recipientVars($person, $reference, $header !== '' ? $header : $subject);
         $body = trim(AnnouncementPersonalization::personalize($announcement->body ?: '', $vars));
-        $body = preg_replace('/^\s*Dear\s+[^,\n]*,\s*/iu', '', $body);
+        $body = preg_replace('/^\s*Dear\s+\*?\s*\*?\s*,\s*/iu', '', (string) $body);
         $body = trim(preg_replace('/\*+|_+/', '', (string) $body));
         if ($isCc) {
             $body = "You have been copied on this notice.\n\n".$body;
@@ -263,7 +264,7 @@ class AnnouncementNotificationService extends Controller
             if ($groupJid !== '' && ! app(GroupContactExportService::class)->shouldNotify($groupJid, $phone)) {
                 continue;
             }
-            if (! empty($announcement->personalized)) {
+            if (! empty($person['phone']) || ! empty($announcement->personalized)) {
                 $person['name'] = $this->personalName($person);
             }
             $ok = false;
@@ -289,7 +290,7 @@ class AnnouncementNotificationService extends Controller
 
         foreach ($ccs as $person) {
             $phone = $person['phone'] ?? '';
-            if (! empty($announcement->personalized)) {
+            if (! empty($person['phone']) || ! empty($announcement->personalized)) {
                 $person['name'] = $this->personalName($person);
             }
             $ok = false;
@@ -487,7 +488,6 @@ class AnnouncementNotificationService extends Controller
     {
         $person['name'] = '';
         $person['phone'] = '';
-        $msg = $this->reminderText($announcement, $person);
         $export = app(GroupContactExportService::class);
         if ($export->skipsGroupBroadcast($jid)) {
             $delivered = 0;
@@ -501,6 +501,7 @@ class AnnouncementNotificationService extends Controller
                 $memberPerson['phone'] = $member['phone'] ?? '';
                 $vars = $this->twilioVars($announcement, $memberPerson, false);
                 $vars['kind'] = 'a reminder';
+                $msg = $this->reminderText($announcement, $memberPerson);
                 if ($this->sendPhone($member['phone'], $msg, $vars)) {
                     $delivered++;
                 }
@@ -508,6 +509,7 @@ class AnnouncementNotificationService extends Controller
 
             return $members === [] || $delivered > 0;
         }
+        $msg = $this->reminderText($announcement, $person);
         $posted = app(BeyondWasenderService::class)->sendGroupText($jid, $msg);
 
         return ! empty($posted['success']);

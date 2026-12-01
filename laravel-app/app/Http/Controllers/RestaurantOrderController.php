@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\MealRejection;
 use App\Product_Sale;
 use App\RestaurantOrder;
+use App\RestaurantOrderEvent;
 use App\RestaurantOrderItem;
 use App\RestaurantTable;
 use App\Sale;
@@ -75,10 +76,6 @@ class RestaurantOrderController extends Controller
             ->limit($tab === 'delivered' ? 40 : 80)
             ->get();
 
-        if ($status === 'awaiting') {
-            $this->markPopupOpened($items->pluck('id')->all(), (int) $user->id);
-        }
-
         return view('restaurant.queue', [
             'lanes' => $lanes,
             'lane' => $lane,
@@ -137,12 +134,12 @@ class RestaurantOrderController extends Controller
             return $deny;
         }
         try {
-            $this->orders->accept($row, $request->user(), $request->input('minutes'));
+            $row = $this->orders->accept($row, $request->user(), $request->input('minutes'));
         } catch (\InvalidArgumentException $e) {
-            return back()->with('not_permitted', $e->getMessage());
+            return $this->actionError($request, $e->getMessage());
         }
 
-        return back()->with('message', 'Accepted. The item is now being prepared.');
+        return $this->actionResult($request, $row, 'Accepted. The item is now being prepared.');
     }
 
     public function estimate(Request $request, $item)
@@ -167,27 +164,31 @@ class RestaurantOrderController extends Controller
             return $deny;
         }
         try {
-            $this->orders->markReady($row, $request->user());
+            $row = $this->orders->markReady($row, $request->user());
         } catch (\InvalidArgumentException $e) {
-            return back()->with('not_permitted', $e->getMessage());
+            return $this->actionError($request, $e->getMessage());
         }
 
-        return back()->with('message', 'Marked ready for delivery.');
+        return $this->actionResult($request, $row, 'Marked ready for delivery.');
     }
 
     public function deliver(Request $request, $item)
     {
         $row = $this->item($item);
         if (! RestaurantAccess::canDeliver($request->user(), $row)) {
+            if ($request->expectsJson() || $request->ajax()) {
+                return response()->json(['applied' => false, 'status' => 'failed', 'message' => 'Not allowed'], 403);
+            }
+
             return redirect('/')->with('not_permitted', 'Sorry! You are not allowed to access this module');
         }
         try {
-            $this->orders->deliver($row, $request->user());
+            $row = $this->orders->deliver($row, $request->user());
         } catch (\InvalidArgumentException $e) {
-            return back()->with('not_permitted', $e->getMessage());
+            return $this->actionError($request, $e->getMessage());
         }
 
-        return back()->with('message', 'Marked served / delivered.');
+        return $this->actionResult($request, $row, 'Marked served / delivered.');
     }
 
     public function reject(Request $request, $item)
@@ -219,12 +220,12 @@ class RestaurantOrderController extends Controller
             return $deny;
         }
         try {
-            $this->orders->deny($row, $request->user(), $request->input('reason'));
+            $row = $this->orders->deny($row, $request->user(), $request->input('reason'));
         } catch (\InvalidArgumentException $e) {
-            return back()->with('not_permitted', $e->getMessage());
+            return $this->actionError($request, $e->getMessage());
         }
 
-        return back()->with('message', 'Rejected. That line is off the amount due.');
+        return $this->actionResult($request, $row, 'Rejected. That line is off the amount due.');
     }
 
     public function destroyDue(Request $request, $order)
@@ -282,6 +283,67 @@ class RestaurantOrderController extends Controller
         $this->markPopupOpened($ids, (int) $user->id);
 
         return response()->json(['ok' => true]);
+    }
+
+    public function feed(Request $request)
+    {
+        $user = $request->user();
+        if (! $user || (! RestaurantAccess::canSeeOrders($user) && ! RestaurantAccess::canReadyDesk($user))) {
+            return response()->json(['cursor' => 0, 'tickets' => []], 403);
+        }
+        $after = (int) $request->query('after', 0);
+        $latest = (int) RestaurantOrderEvent::max('id');
+        if ($after < 1) {
+            return response()->json(['cursor' => $latest, 'tickets' => [], 'more' => false]);
+        }
+        $events = RestaurantOrderEvent::where('id', '>', $after)->orderBy('id')->limit(100)->get();
+        $itemIds = $events->pluck('restaurant_order_item_id')->filter()->unique()->values();
+        $orderIds = $events->pluck('restaurant_order_id')->filter()->unique()->values();
+        $tickets = [];
+        if ($itemIds->count() || $orderIds->count()) {
+            $rows = RestaurantOrderItem::with(['order.sale.customer', 'order.diningTable', 'order.placedBy'])
+                ->where(function ($query) use ($itemIds, $orderIds) {
+                    if ($itemIds->count()) {
+                        $query->whereIn('id', $itemIds->all());
+                    }
+                    if ($orderIds->count()) {
+                        $method = $itemIds->count() ? 'orWhereIn' : 'whereIn';
+                        $query->{$method}('restaurant_order_id', $orderIds->all());
+                    }
+                })
+                ->get();
+            foreach ($rows as $row) {
+                $station = RestaurantAccess::itemStation($row);
+                $visible = RestaurantAccess::seeLane($user, $station)
+                    || RestaurantAccess::canDeliver($user, $row)
+                    || ($row->status === 'ready' && RestaurantAccess::canReadyDesk($user));
+                if (! $visible) {
+                    continue;
+                }
+                $ticket = $this->orders->ticketPayload($row);
+                $ticket['lane'] = $station;
+                $order = $row->order;
+                if ($order && $order->service_type === 'dine_in') {
+                    $tableName = optional($order->diningTable)->name;
+                    $ticket['place'] = $tableName ? 'Dine In. '.$tableName : 'Dine In';
+                } elseif ($order) {
+                    $ticket['place'] = 'Take Away';
+                } else {
+                    $ticket['place'] = 'Order';
+                }
+                $ticket['note'] = trim((string) $row->customer_comment);
+                if ($ticket['note'] === '' && $order) {
+                    $ticket['note'] = trim((string) $order->customer_comment);
+                }
+                $tickets[] = $ticket;
+            }
+        }
+
+        return response()->json([
+            'cursor' => $events->count() ? (int) $events->last()->id : $after,
+            'tickets' => $tickets,
+            'more' => $events->count() === 100,
+        ]);
     }
 
     public function alerts(Request $request)
@@ -346,9 +408,6 @@ class RestaurantOrderController extends Controller
             if ($lanes) {
                 $rows = RestaurantOrderItem::with(['order.sale', 'order.placedBy', 'order.waitress'])
                     ->where('status', 'awaiting')
-                    ->when(\Schema::hasColumn('restaurant_order_items', 'popup_opened_at'), function ($query) {
-                        $query->whereNull('popup_opened_at');
-                    })
                     ->where(function ($query) use ($lanes) {
                         foreach ($lanes as $lane) {
                             $query->orWhere(function ($match) use ($lane) {
@@ -544,10 +603,40 @@ class RestaurantOrderController extends Controller
         return RestaurantOrderItem::with('order')->findOrFail($id);
     }
 
+    protected function actionResult(Request $request, RestaurantOrderItem $item, $message)
+    {
+        $applied = $this->orders->transitionApplied($item);
+        if ($request->expectsJson() || $request->ajax()) {
+            return response()->json([
+                'applied' => $applied,
+                'status' => $item->status,
+                'message' => $applied ? $message : 'This item is already '.$item->status.'.',
+                'ticket' => $this->orders->ticketPayload($item),
+            ]);
+        }
+        if (! $applied) {
+            return back()->with('message', 'This item is already '.$item->status.'.');
+        }
+
+        return back()->with('message', $message);
+    }
+
+    protected function actionError(Request $request, $message)
+    {
+        if ($request->expectsJson() || $request->ajax()) {
+            return response()->json(['applied' => false, 'status' => 'failed', 'message' => $message], 422);
+        }
+
+        return back()->with('not_permitted', $message);
+    }
+
     protected function denyOrder(Request $request, RestaurantOrderItem $item, $action)
     {
         if (RestaurantAccess::canOrder($request->user(), $action, $item)) {
             return null;
+        }
+        if ($request->expectsJson() || $request->ajax()) {
+            return response()->json(['applied' => false, 'status' => 'failed', 'message' => 'Not allowed'], 403);
         }
 
         return redirect('/')->with('not_permitted', 'Sorry! You are not allowed to access this module');

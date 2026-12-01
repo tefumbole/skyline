@@ -4847,6 +4847,7 @@
                 var url = @json(route('restaurant.alerts'));
                 var openedUrl = @json(route('restaurant.alerts.opened'));
                 var csrf = (document.querySelector('meta[name="csrf-token"]') || {}).content || '';
+                var stationAlarm = @json(auth()->check() && ! auth()->user()->hasFullAdminAccess() && (\App\Services\Restaurant\RestaurantAccess::can(auth()->user(), 'kitchen-orders') || \App\Services\Restaurant\RestaurantAccess::can(auth()->user(), 'bar-orders') || \App\Services\Restaurant\RestaurantAccess::can(auth()->user(), 'orders-restaurant-index') || \App\Services\Restaurant\RestaurantAccess::can(auth()->user(), 'orders-bar-index')));
                 var userId = @json((int) auth()->id());
                 var seenKey = 'skyline-order-seen-u' + userId;
                 var box = document.getElementById('sky-order-pop');
@@ -4864,7 +4865,12 @@
                 }
                 var heardReady = {};
                 var readyPrimed = false;
+                var ringing = false;
+                function waitingNow() {
+                    return queue.some(function (item) { return item.status === 'awaiting'; });
+                }
                 function noteReady() {
+                    if (waitingNow()) return;
                     var fresh = false;
                     queue.forEach(function (item) {
                         if (item.status !== 'ready') return;
@@ -4874,9 +4880,28 @@
                     readyPrimed = true;
                     if (!fresh) return;
                     var audio = document.getElementById('sky-ready-beep');
-                    if (!audio) return;
+                    if (!audio || audio.loop) return;
                     audio.currentTime = 0;
                     audio.play().catch(function () {});
+                }
+                function syncWaitAlarm() {
+                    var audio = document.getElementById('sky-ready-beep');
+                    var waiting = stationAlarm && waitingNow();
+                    if (!audio) return;
+                    if (waiting) {
+                        audio.loop = true;
+                        var played = audio.play();
+                        if (played && played.then) {
+                            played.then(function () { ringing = true; }).catch(function () {});
+                        } else {
+                            ringing = true;
+                        }
+                    } else if (ringing) {
+                        audio.loop = false;
+                        audio.pause();
+                        audio.currentTime = 0;
+                        ringing = false;
+                    }
                 }
                 function render() {
                     if (/\/orders\/ready\/?$/.test(location.pathname)) {
@@ -4885,6 +4910,7 @@
                         body.innerHTML = '';
                         return;
                     }
+                    syncWaitAlarm();
                     noteReady();
                     if (!queue.length) { box.hidden = true; body.innerHTML = ''; return; }
                     var readyCount = queue.filter(function (item) { return item.status === 'ready'; }).length;
@@ -4896,11 +4922,12 @@
                         }
                         var word = item.status === 'ready' ? (where || 'Ready for delivery') : 'Waiting';
                         var by = item.status !== 'ready' && item.placed_by ? ('<br>' + esc(item.placed_by)) : '';
+                        var dismiss = item.status === 'awaiting' ? '' : '<button type="button" class="stay" data-dismiss-id="' + esc(item.id) + '">Dismiss</button>';
                         return '<div class="sky-order-row"><p><strong>' + esc(word) + '</strong>' +
                             (item.status === 'ready' ? '' : (' · ' + esc(item.lane_label))) +
                             '<br>' + esc(item.ref) + ' · ' + esc(item.name) + ' × ' + esc(item.qty) + by + '</p>' +
                             '<a class="go" href="' + esc(item.href) + '">Open</a>' +
-                            '<button type="button" class="stay" data-dismiss-id="' + esc(item.id) + '">Dismiss</button></div>';
+                            dismiss + '</div>';
                     }).join('');
                     box.hidden = false;
                 }
@@ -4938,6 +4965,11 @@
                     if (!button) return;
                     e.preventDefault();
                     var id = String(button.getAttribute('data-dismiss-id'));
+                    var held = false;
+                    queue.forEach(function (item) {
+                        if (String(item.id) === id && item.status === 'awaiting') held = true;
+                    });
+                    if (held) return;
                     var seen = seenMap();
                     seen[id] = Date.now();
                     saveSeen(seen);
@@ -4946,24 +4978,51 @@
                 });
                 closeBtn.addEventListener('click', function () {
                     var seen = seenMap();
-                    queue.forEach(function (item) { seen[String(item.id)] = Date.now(); });
+                    queue.forEach(function (item) {
+                        if (item.status !== 'awaiting') seen[String(item.id)] = Date.now();
+                    });
                     saveSeen(seen);
-                    queue = [];
+                    queue = queue.filter(function (item) { return item.status === 'awaiting'; });
                     render();
                 });
+                var inflight = false;
+                var wait = 4000;
+                var timer = null;
+                function schedule() {
+                    clearTimeout(timer);
+                    timer = setTimeout(poll, wait);
+                }
                 function poll() {
+                    if (document.getElementById('order-board') || document.hidden || inflight) {
+                        schedule();
+                        return;
+                    }
+                    inflight = true;
                     fetch(url, {headers:{'Accept':'application/json','X-Requested-With':'XMLHttpRequest'}, credentials:'same-origin', cache:'no-store'})
                         .then(function (res) { return res.ok ? res.json() : {items:[]}; })
                         .then(function (data) {
+                            inflight = false;
+                            wait = 4000;
                             var seen = seenMap();
                             queue = (data.items || []).filter(function (item) {
-                                return (item.status === 'awaiting' || item.status === 'ready') && !seen[String(item.id)];
+                                if (item.status === 'awaiting') return true;
+                                return item.status === 'ready' && !seen[String(item.id)];
                             });
                             render();
-                        }).catch(function () {});
+                            schedule();
+                        }).catch(function () {
+                            inflight = false;
+                            wait = Math.min(wait * 2, 120000);
+                            schedule();
+                        });
                 }
+                document.addEventListener('pointerdown', function () {
+                    if (waitingNow()) syncWaitAlarm();
+                });
+                document.addEventListener('visibilitychange', function () {
+                    if (!document.hidden) { wait = 4000; poll(); }
+                });
                 poll();
-                setInterval(poll, 15000);
             })();
         </script>
       @endif

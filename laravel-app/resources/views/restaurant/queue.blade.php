@@ -49,6 +49,11 @@
             50%, 100% { background:#fff4d6; border-color:#e1b368; }
         }
         .sky-ticket.is-awaiting { animation:skyAwaitBlink .7s steps(1, end) infinite; }
+        .sky-alarm {
+            margin:12px 0 0; padding:14px 16px; border-radius:14px; background:#8a1f1f; color:#fff;
+            font-weight:800; animation:skyAwaitBlink .7s steps(1, end) infinite;
+        }
+        .sky-alarm a { color:#fff; text-decoration:underline; }
         .sky-wait {
             display:inline-block; margin-top:8px; min-width:96px; padding:6px 12px; border-radius:10px;
             background:#0c1830; color:#e1b368; font-size:22px; font-weight:800; letter-spacing:.04em;
@@ -95,7 +100,7 @@
             .sky-ticket.sky-ticket-brief { grid-template-columns:minmax(0,1fr) auto; align-items:center; }
         }
     </style>
-    <section class="container-fluid">
+    <section class="container-fluid" id="order-board">
         @if(session('message'))<div class="alert alert-success">{{ session('message') }}</div>@endif
         @if(session('not_permitted'))<div class="alert alert-danger">{{ session('not_permitted') }}</div>@endif
         <header class="sky-head">
@@ -106,6 +111,8 @@
             @else
                 <h1>{{ $lanes[$lane] ?? 'Orders' }} · {{ $tabs[$tab] ?? '' }}</h1>
             @endif
+            <p id="sky-board-live" class="sky-meta">Connecting…</p>
+            <p id="sky-order-alarm" class="sky-alarm" hidden>New order. Accept or reject it. The alarm stays on until you do.</p>
         </header>
         @if(empty($readyDesk))
         <nav class="sky-tabs">
@@ -150,7 +157,7 @@
                     }
                     $placedBy = optional(optional($order)->placedBy)->name ?: 'Staff';
                 @endphp
-                <article class="sky-ticket {{ $brief ? 'sky-ticket-brief' : '' }} {{ $late ? 'is-late' : '' }} {{ ($brief && $item->status === 'awaiting') ? 'is-awaiting' : '' }}">
+                <article class="sky-ticket {{ $brief ? 'sky-ticket-brief' : '' }} {{ $late ? 'is-late' : '' }} {{ $item->status === 'awaiting' ? 'is-awaiting' : '' }}" data-item-id="{{ $item->id }}">
                     @if($brief)
                     <div>
                         <p class="sky-kicker">{{ $place }}</p>
@@ -226,7 +233,7 @@
                     </div>
                     <div>
                         <p class="sky-item">{{ $item->product_name }} <span style="color:#8a7350;">× {{ $item->qty }}</span>@if($item->productSale)<span class="sky-price">{{ number_format((float) $item->productSale->total, 0) }}</span>@endif</p>
-                        <span class="sky-pill {{ $late ? 'late' : '' }}">
+                        <span class="sky-pill sky-ticket-status {{ $late ? 'late' : '' }}">
                             {{ \App\Services\Restaurant\RestaurantDepartment::label($item->lane ?: $item->department) }}
                             · {{ $statusLabels[$item->status] ?? $item->status }}
                         </span>
@@ -260,14 +267,14 @@
                         @if($item->status === 'awaiting' && ($canAdd || $canDelete))
                             <div style="margin-bottom:8px;">
                                 @if($canAdd)
-                                    <form method="post" action="{{ route('restaurant.accept', $item->id) }}" class="sky-accept">
+                                    <form method="post" action="{{ route('restaurant.accept', $item->id) }}" class="sky-accept js-order-action">
                                         @csrf
                                         <input class="form-control" type="number" name="minutes" min="1" max="240" required placeholder="Minutes" title="How long this will take to prepare" style="width:110px;">
                                         <button class="btn btn-primary" type="submit">Accept</button>
                                     </form>
                                 @endif
                                 @if($canDelete)
-                                    <form method="post" action="{{ route('restaurant.deny', $item->id) }}" style="display:inline;" onsubmit="return confirm('Reject this order?');">
+                                    <form method="post" action="{{ route('restaurant.deny', $item->id) }}" class="js-order-action" style="display:inline;" onsubmit="return confirm('Reject this order?');">
                                         @csrf
                                         <input type="hidden" name="reason" value="Rejected">
                                         <button class="btn btn-default" type="submit">Reject</button>
@@ -276,7 +283,7 @@
                             </div>
                         @endif
                         @if($canEdit && $item->status === 'preparing')
-                            <form method="post" action="{{ route('restaurant.ready.mark', $item->id) }}" style="margin-bottom:8px;">
+                            <form method="post" action="{{ route('restaurant.ready.mark', $item->id) }}" class="js-order-action" style="margin-bottom:8px;">
                                 @csrf
                                 <button class="btn btn-success btn-block" type="submit">Mark ready</button>
                             </form>
@@ -289,7 +296,7 @@
                             </form>
                         @endif
                         @if($item->status === 'ready' && $canDeliver)
-                            <form method="post" action="{{ route('restaurant.deliver', $item->id) }}">
+                            <form method="post" action="{{ route('restaurant.deliver', $item->id) }}" class="js-order-action">
                                 @csrf
                                 <button class="btn btn-primary btn-block" type="submit">Delivered</button>
                             </form>
@@ -333,7 +340,190 @@
                 <div class="sky-empty">Nothing in this tab.</div>
             @endforelse
         </div>
+        <p id="sky-board-new" class="sky-meta" hidden></p>
     </section>
+    <script>
+        (function () {
+            var feed = @json(route('restaurant.feed'));
+            var lane = @json($lane);
+            var tabStatus = @json($tab === 'accepted' ? 'preparing' : $tab);
+            var awaitingHref = @json(route('restaurant.orders', ['lane' => $lane, 'tab' => 'awaiting']));
+            var acceptUrl = @json(route('restaurant.accept', ['item' => 0]));
+            var denyUrl = @json(route('restaurant.deny', ['item' => 0]));
+            var cursor = 0;
+            var inflight = false;
+            var delay = 3000;
+            var timer = null;
+            var pending = {};
+            var ringing = false;
+            var live = document.getElementById('sky-board-live');
+            var fresh = document.getElementById('sky-board-new');
+            var alarm = document.getElementById('sky-order-alarm');
+            var csrf = (document.querySelector('meta[name="csrf-token"]') || {}).content || '';
+            document.querySelectorAll('.sky-ticket.is-awaiting').forEach(function (card) {
+                pending[String(card.getAttribute('data-item-id'))] = true;
+            });
+            function setLive(text) { if (live) live.textContent = text; }
+            function schedule(ms) {
+                clearTimeout(timer);
+                timer = setTimeout(poll, ms);
+            }
+            function pendingCount() {
+                var count = 0;
+                for (var key in pending) {
+                    if (pending[key]) count += 1;
+                }
+                return count;
+            }
+            function syncAlarm() {
+                var on = pendingCount() > 0 && (lane === 'restaurant' || lane === 'bar');
+                if (alarm) {
+                    alarm.hidden = !on;
+                    if (on && tabStatus !== 'awaiting') {
+                        alarm.innerHTML = 'New order on Awaiting. Accept or reject it. The alarm stays on until you do. <a href="' + awaitingHref + '">Open Awaiting</a>';
+                    } else if (on) {
+                        alarm.textContent = 'New order. Accept or reject it. The alarm stays on until you do.';
+                    }
+                }
+                var audio = document.getElementById('sky-ready-beep');
+                if (!audio) return;
+                if (on) {
+                    audio.loop = true;
+                    var played = audio.play();
+                    if (played && played.then) {
+                        played.then(function () { ringing = true; }).catch(function () {
+                            if (alarm && !alarm.hidden) alarm.textContent = 'New order. Tap the screen to start the alarm. It stays on until you accept or reject.';
+                        });
+                    } else {
+                        ringing = true;
+                    }
+                } else if (ringing) {
+                    audio.loop = false;
+                    audio.pause();
+                    audio.currentTime = 0;
+                    ringing = false;
+                }
+            }
+            function remember(id, on) {
+                if (on) pending[String(id)] = true;
+                else delete pending[String(id)];
+                syncAlarm();
+            }
+            function stationOf(ticket) {
+                var value = ticket && ticket.lane ? ticket.lane : '';
+                if (value === 'coffee') return 'bar';
+                return value;
+            }
+            function itemAction(url, id) {
+                return String(url).replace('/items/0/', '/items/' + id + '/');
+            }
+            function esc(value) {
+                return String(value == null ? '' : value).replace(/[&<>"']/g, function (ch) {
+                    return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch];
+                });
+            }
+            function insertTicket(ticket) {
+                var board = document.querySelector('.sky-board');
+                if (!board) return;
+                var empty = board.querySelector('.sky-empty');
+                if (empty) empty.parentNode.removeChild(empty);
+                var note = ticket.note ? '<p class="sky-note">' + esc(ticket.note) + '</p>' : '';
+                var article = document.createElement('article');
+                article.className = 'sky-ticket sky-ticket-brief is-awaiting';
+                article.setAttribute('data-item-id', ticket.id);
+                article.innerHTML = '<div><p class="sky-kicker">' + esc(ticket.place || 'Order') + '</p>' +
+                    '<p class="sky-item">' + esc(ticket.name) + ' <span style="color:#8a7350;">× ' + esc(ticket.qty) + '</span></p>' +
+                    note +
+                    '<p class="sky-meta">' + esc(ticket.reference || ticket.guest || '') + '</p></div>' +
+                    '<div class="sky-actions"><div style="margin-bottom:8px;">' +
+                    '<form method="post" action="' + esc(itemAction(acceptUrl, ticket.id)) + '" class="sky-accept js-order-action">' +
+                    '<input type="hidden" name="_token" value="' + esc(csrf) + '">' +
+                    '<input class="form-control" type="number" name="minutes" min="1" max="240" required placeholder="Minutes" style="width:110px;">' +
+                    '<button class="btn btn-primary" type="submit">Accept</button></form>' +
+                    '<form method="post" action="' + esc(itemAction(denyUrl, ticket.id)) + '" class="js-order-action" style="display:inline;" onsubmit="return confirm(\'Reject this order?\');">' +
+                    '<input type="hidden" name="_token" value="' + esc(csrf) + '">' +
+                    '<input type="hidden" name="reason" value="Rejected">' +
+                    '<button class="btn btn-default" type="submit">Reject</button></form>' +
+                    '</div></div>';
+                board.insertBefore(article, board.firstChild);
+            }
+            function applyTicket(ticket) {
+                if (!ticket || !ticket.id) return;
+                var sameLane = stationOf(ticket) === lane;
+                if (ticket.status === 'awaiting' && sameLane) {
+                    remember(ticket.id, true);
+                    if (tabStatus === 'awaiting' && !document.querySelector('[data-item-id="' + ticket.id + '"]')) {
+                        insertTicket(ticket);
+                    }
+                    return;
+                }
+                if (sameLane) remember(ticket.id, false);
+                var card = document.querySelector('[data-item-id="' + ticket.id + '"]');
+                if (!card) return;
+                var pill = card.querySelector('.sky-ticket-status');
+                if (pill) pill.textContent = ticket.status;
+                if (ticket.status !== tabStatus && card.parentNode) card.parentNode.removeChild(card);
+            }
+            function poll() {
+                if (document.hidden) { schedule(delay); return; }
+                if (inflight) return;
+                inflight = true;
+                fetch(feed + '?after=' + cursor + '&lane=' + encodeURIComponent(lane), {
+                    headers: {'Accept': 'application/json'},
+                    credentials: 'same-origin',
+                    cache: 'no-store'
+                }).then(function (response) {
+                    if (!response.ok) throw new Error('feed');
+                    return response.json();
+                }).then(function (data) {
+                    inflight = false;
+                    delay = 3000;
+                    cursor = data.cursor || cursor;
+                    (data.tickets || []).forEach(applyTicket);
+                    setLive('Live');
+                    schedule(data.more ? 400 : delay);
+                }).catch(function () {
+                    inflight = false;
+                    delay = Math.min(delay * 2, 60000);
+                    setLive('Offline — this screen is showing the last tickets it loaded');
+                    schedule(delay);
+                });
+            }
+            document.addEventListener('visibilitychange', function () {
+                if (!document.hidden) { delay = 3000; poll(); }
+            });
+            document.addEventListener('pointerdown', function () {
+                syncAlarm();
+            });
+            window.addEventListener('load', syncAlarm);
+            syncAlarm();
+            var board = document.getElementById('order-board');
+            if (board) {
+                board.addEventListener('submit', function (event) {
+                    var form = event.target;
+                    if (!form || !form.classList || !form.classList.contains('js-order-action')) return;
+                    if (!window.fetch) return;
+                    event.preventDefault();
+                    var button = form.querySelector('[type="submit"]');
+                    if (button) button.disabled = true;
+                    fetch(form.action, {
+                        method: 'POST',
+                        body: new FormData(form),
+                        credentials: 'same-origin',
+                        headers: {'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-TOKEN': csrf}
+                    }).then(function (response) { return response.json(); }).then(function (data) {
+                        if (button) button.disabled = false;
+                        if (data.ticket) applyTicket(data.ticket);
+                        setLive(data.applied === false ? (data.message || 'Already updated') : 'Live');
+                    }).catch(function () {
+                        if (button) button.disabled = false;
+                        setLive('That update did not reach the server. The ticket was not changed here.');
+                    });
+                });
+            }
+            poll();
+        })();
+    </script>
     <script>
         (function () {
             function pad(n) { return (n < 10 ? '0' : '') + n; }

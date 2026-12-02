@@ -327,6 +327,20 @@ class RestaurantAccess
         return false;
     }
 
+    /** Anyone who can open this order's menu can turn away an order that is still placed. */
+    public static function canDismiss($user, $item)
+    {
+        if (! $user || ! $item || ! in_array($item->status, ['awaiting', 'preparing'], true)) {
+            return false;
+        }
+        if (self::managesOrders($user)) {
+            return true;
+        }
+        $station = self::itemStation($item);
+
+        return self::seeLane($user, $station) || self::canItem($user, $item);
+    }
+
     public static function queueCounts()
     {
         if (! self::installed() || ! Schema::hasColumn('restaurant_order_items', 'lane')) {

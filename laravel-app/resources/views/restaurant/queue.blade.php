@@ -137,6 +137,7 @@
                     $canAdd = \App\Services\Restaurant\RestaurantAccess::canOrder(auth()->user(), 'add', $item);
                     $canEdit = \App\Services\Restaurant\RestaurantAccess::canOrder(auth()->user(), 'edit', $item);
                     $canDelete = \App\Services\Restaurant\RestaurantAccess::canOrder(auth()->user(), 'delete', $item);
+                    $canDismiss = \App\Services\Restaurant\RestaurantAccess::canDismiss(auth()->user(), $item);
                     $canDeliver = \App\Services\Restaurant\RestaurantAccess::canDeliver(auth()->user(), $item);
                     $late = $item->status === 'preparing' && $item->expected_ready_at && $item->expected_ready_at->isPast();
                     $brief = ($lane ?? '') === 'restaurant' && in_array($tab ?? '', ['awaiting', 'accepted'], true);
@@ -264,7 +265,7 @@
                     </div>
                     @endif
                     <div class="sky-actions">
-                        @if($item->status === 'awaiting' && ($canAdd || $canDelete))
+                        @if($item->status === 'awaiting' && ($canAdd || $canDismiss))
                             <div style="margin-bottom:8px;">
                                 @if($canAdd)
                                     <form method="post" action="{{ route('restaurant.accept', $item->id) }}" class="sky-accept js-order-action">
@@ -273,14 +274,21 @@
                                         <button class="btn btn-primary" type="submit">Accept</button>
                                     </form>
                                 @endif
-                                @if($canDelete)
-                                    <form method="post" action="{{ route('restaurant.deny', $item->id) }}" class="js-order-action" style="display:inline;" onsubmit="return confirm('Reject this order?');">
+                                @if($canDismiss)
+                                    <form method="post" action="{{ route('restaurant.deny', $item->id) }}" class="js-order-action" style="display:inline;" onsubmit="return confirm('Dismiss this order?');">
                                         @csrf
-                                        <input type="hidden" name="reason" value="Rejected">
-                                        <button class="btn btn-default" type="submit">Reject</button>
+                                        <input type="hidden" name="reason" value="Dismissed">
+                                        <button class="btn btn-default" type="submit">Dismiss</button>
                                     </form>
                                 @endif
                             </div>
+                        @endif
+                        @if($canDismiss && $item->status === 'preparing')
+                            <form method="post" action="{{ route('restaurant.deny', $item->id) }}" class="js-order-action" style="margin-bottom:8px;" onsubmit="return confirm('Dismiss this order?');">
+                                @csrf
+                                <input type="hidden" name="reason" value="Dismissed">
+                                <button class="btn btn-default btn-block" type="submit">Dismiss</button>
+                            </form>
                         @endif
                         @if($canEdit && $item->status === 'preparing')
                             <form method="post" action="{{ route('restaurant.ready.mark', $item->id) }}" class="js-order-action" style="margin-bottom:8px;">
@@ -447,10 +455,10 @@
                     '<input type="hidden" name="_token" value="' + esc(csrf) + '">' +
                     '<input class="form-control" type="number" name="minutes" min="1" max="240" required placeholder="Minutes" style="width:110px;">' +
                     '<button class="btn btn-primary" type="submit">Accept</button></form>' +
-                    '<form method="post" action="' + esc(itemAction(denyUrl, ticket.id)) + '" class="js-order-action" style="display:inline;" onsubmit="return confirm(\'Reject this order?\');">' +
+                    '<form method="post" action="' + esc(itemAction(denyUrl, ticket.id)) + '" class="js-order-action" style="display:inline;" onsubmit="return confirm(\'Dismiss this order?\');">' +
                     '<input type="hidden" name="_token" value="' + esc(csrf) + '">' +
-                    '<input type="hidden" name="reason" value="Rejected">' +
-                    '<button class="btn btn-default" type="submit">Reject</button></form>' +
+                    '<input type="hidden" name="reason" value="Dismissed">' +
+                    '<button class="btn btn-default" type="submit">Dismiss</button></form>' +
                     '</div></div>';
                 board.insertBefore(article, board.firstChild);
             }

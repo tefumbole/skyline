@@ -216,8 +216,12 @@ class RestaurantOrderController extends Controller
     public function deny(Request $request, $item)
     {
         $row = $this->item($item);
-        if ($deny = $this->denyOrder($request, $row, 'delete')) {
-            return $deny;
+        if (! RestaurantAccess::canDismiss($request->user(), $row)) {
+            if ($request->expectsJson() || $request->ajax()) {
+                return response()->json(['applied' => false, 'status' => 'failed', 'message' => 'Not allowed'], 403);
+            }
+
+            return redirect('/')->with('not_permitted', 'Sorry! You are not allowed to access this module');
         }
         try {
             $row = $this->orders->deny($row, $request->user(), $request->input('reason'));

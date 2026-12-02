@@ -73,10 +73,15 @@ class ExpenseCategoryController extends Controller
             $months = null;
         }
 
+        $debit = (int) $request->input('debit_account_id');
+        $credit = (int) $request->input('credit_account_id');
+
         return [
             'parent_id' => $parent,
             'budget_months' => $months,
             'budget_amount' => $request->filled('budget_amount') ? $request->input('budget_amount') : null,
+            'debit_account_id' => $debit > 0 ? $debit : null,
+            'credit_account_id' => $credit > 0 ? $credit : null,
         ];
     }
 

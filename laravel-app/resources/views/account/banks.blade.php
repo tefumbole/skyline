@@ -1,0 +1,121 @@
+@extends('layout.main')
+@section('content')
+<style>
+    .bnk { background:#f3f6fb; margin:-8px -12px 0; padding:12px; }
+    .bnk-card { background:#fff; border-radius:18px; box-shadow:0 12px 32px rgba(12,24,48,.08); overflow:hidden; margin-bottom:14px; }
+    .bnk-head { display:flex; align-items:center; justify-content:space-between; gap:16px; padding:14px 18px; background:#0c1830; }
+    .bnk-head h2 { margin:0; color:#e1b368; font-size:14px; font-weight:800; letter-spacing:.08em; line-height:1.25; text-transform:uppercase; }
+    .bnk-head p { margin:0; color:#fff; font-size:13px; font-weight:700; }
+    .bnk table { width:100%; border-collapse:collapse; }
+    .bnk th { padding:8px 12px; background:#f7f4ee; color:#8a6a32; font-size:11px; letter-spacing:.06em; text-transform:uppercase; text-align:left; }
+    .bnk td { padding:10px 12px; border-bottom:1px solid #eef1f6; color:#1c2434; font-size:14px; }
+    .bnk .amt { text-align:right; font-variant-numeric:tabular-nums; font-weight:800; white-space:nowrap; }
+    .bnk .in { color:#178a45; }
+    .bnk .out { color:#9b1c1c; }
+    .bnk a.bank { color:#0c1830; font-weight:800; text-decoration:none; }
+    .bnk-form { display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:10px; padding:14px; }
+    .bnk-form label { display:block; font-size:11px; font-weight:800; color:#5c6b80; letter-spacing:.04em; text-transform:uppercase; margin-bottom:4px; }
+    .bnk-form input, .bnk-form select { width:100%; min-height:44px; border:1px solid #d5deea; border-radius:12px; padding:8px 10px; color:#0c1830; box-sizing:border-box; }
+    .bnk-form button { min-height:44px; border:0; border-radius:12px; background:#e1b368; color:#0c1830; font-weight:800; cursor:pointer; }
+    .bnk .note { padding:0 14px 14px; color:#5c6b80; font-size:13px; }
+    @media (max-width:800px) { .bnk-form { grid-template-columns:1fr; } }
+</style>
+<section class="bnk">
+    <script>
+        $("ul#account").siblings('a').attr('aria-expanded', 'true');
+        $("ul#account").addClass("show");
+        $("#bank-menu").addClass("active");
+    </script>
+    @if(session('message'))<div class="alert alert-success">{{ session('message') }}</div>@endif
+    @if(session('not_permitted'))<div class="alert alert-danger">{{ session('not_permitted') }}</div>@endif
+    <div class="bnk-card">
+        <div class="bnk-head">
+            <h2>Banks</h2>
+            <p>{{ $banks->count() }} {{ $banks->count() === 1 ? 'bank' : 'banks' }}</p>
+        </div>
+        <div class="table-responsive">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Bank</th>
+                        <th>Number</th>
+                        <th>Chart account</th>
+                        <th class="amt">Statement balance</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @forelse($banks as $bank)
+                        <tr>
+                            <td><a class="bank" href="{{ route('banks.show', $bank->id) }}">{{ $bank->name }}</a></td>
+                            <td>{{ $bank->account_number ?: '—' }}</td>
+                            <td>{{ $bank->chart_account_no }} · {{ $cashCodes[$bank->chart_account_no] ?? '' }}</td>
+                            <td class="amt {{ $bank->statementBalance() < 0 ? 'out' : 'in' }}">{{ number_format($bank->statementBalance(), 0, '.', ' ') }}</td>
+                        </tr>
+                    @empty
+                        <tr><td colspan="4">No bank yet. Add the first one below.</td></tr>
+                    @endforelse
+                </tbody>
+            </table>
+        </div>
+        <p class="note">Each bank keeps its own statement. Deposits and withdrawals also debit and credit the chart of account, so the amounts are on the balance sheet. A movement against an income or expense account is on the income statement as well.</p>
+    </div>
+    <div class="bnk-card">
+        <div class="bnk-head"><h2>Chart compared with statements</h2></div>
+        <div class="table-responsive">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Chart account</th>
+                        <th class="amt">On the chart</th>
+                        <th class="amt">On the statements</th>
+                        <th class="amt">Not yet on a statement</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach($books as $code => $book)
+                        @php $gap = round($book['chart'] - $book['statements'], 2); @endphp
+                        <tr>
+                            <td>{{ $code }} · {{ $book['name'] }}</td>
+                            <td class="amt">{{ number_format($book['chart'], 0, '.', ' ') }}</td>
+                            <td class="amt">{{ number_format($book['statements'], 0, '.', ' ') }}</td>
+                            <td class="amt {{ $gap == 0 ? 'in' : 'out' }}">{{ number_format($gap, 0, '.', ' ') }}</td>
+                        </tr>
+                    @endforeach
+                </tbody>
+            </table>
+        </div>
+        <p class="note">Sales and withdrawals already posted to these accounts stay on the chart. They show here until you record them on a bank statement.</p>
+    </div>
+    <form class="bnk-card" method="post" action="{{ route('banks.store') }}">
+        @csrf
+        <div class="bnk-head"><h2>Add a bank</h2></div>
+        <div class="bnk-form">
+            <div>
+                <label>Name</label>
+                <input type="text" name="name" required placeholder="Afriland, UBA, Ecobank">
+            </div>
+            <div>
+                <label>Account number</label>
+                <input type="text" name="account_number" placeholder="Optional">
+            </div>
+            <div>
+                <label>Chart account</label>
+                <select name="chart_account_no">
+                    @foreach($cashCodes as $code => $label)
+                        <option value="{{ $code }}" {{ $code === '521' ? 'selected' : '' }}>{{ $code }} · {{ $label }}</option>
+                    @endforeach
+                </select>
+            </div>
+            <div>
+                <label>Opening balance (XAF)</label>
+                <input type="number" name="opening_balance" min="0" step="1" placeholder="0">
+            </div>
+            <div>
+                <label>&nbsp;</label>
+                <button type="submit">Save bank</button>
+            </div>
+        </div>
+        <p class="note">An opening balance debits the chart account above and credits 101 Share capital.</p>
+    </form>
+</section>
+@endsection

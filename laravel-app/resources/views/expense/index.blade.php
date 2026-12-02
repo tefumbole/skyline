@@ -21,12 +21,15 @@
     $categoryChoices = $categories->map(function ($category) use ($stats, $chart, $debitIds) {
         $parent = ($category->parent_id && isset($stats[$category->parent_id])) ? $stats[$category->parent_id]['name'] : '';
         $debitCode = $chart->expenseCode($category->name, '') ?: '658';
+        $storedDebit = (int) $category->debit_account_id;
+        $storedCredit = (int) $category->credit_account_id;
         return [
             'id' => (int) $category->id,
             'name' => $category->name,
             'code' => (string) $category->code,
             'parent' => $parent,
-            'debit' => isset($debitIds[$debitCode]) ? $debitIds[$debitCode] : 0,
+            'debit' => $storedDebit > 0 ? $storedDebit : (isset($debitIds[$debitCode]) ? $debitIds[$debitCode] : 0),
+            'credit' => $storedCredit > 0 ? $storedCredit : $cashAccountId,
             'debitCode' => $debitCode,
         ];
     })->values();
@@ -259,6 +262,9 @@
             hint.hidden = true;
             if (debitSelect && item.debit) {
                 debitSelect.value = String(item.debit);
+            }
+            if (creditSelect && item.credit) {
+                creditSelect.value = String(item.credit);
             }
             closeList();
         }

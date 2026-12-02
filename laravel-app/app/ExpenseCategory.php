@@ -8,7 +8,7 @@ class ExpenseCategory extends Model
 {
     protected $fillable =[
         "code", "name", "is_active", "allocation_bucket_id", "wealth_subcategory_id", "budget_amount",
-        "parent_id", "budget_months"
+        "parent_id", "budget_months", "debit_account_id", "credit_account_id"
     ];
 
     public function expense() {

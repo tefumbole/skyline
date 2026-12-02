@@ -1365,6 +1365,10 @@ Route::group(['middleware' => ['auth', 'active', 'intern.compliance']], function
 	Route::get('accounts/make-default/{id}', 'AccountsController@makeDefault');
 	Route::post('accounts/toggle/{id}', 'AccountsController@toggleActive')->name('accounts.toggle');
 	Route::get('accounts/chart', 'AccountsController@chart')->name('accounts.chart');
+	Route::get('banks', 'BankController@index')->name('banks.index');
+	Route::post('banks', 'BankController@store')->name('banks.store');
+	Route::get('banks/{bank}', 'BankController@show')->name('banks.show');
+	Route::post('banks/{bank}/movements', 'BankController@storeMovement')->name('banks.movements.store');
 	Route::get('accounts/balancesheet', 'AccountsController@balanceSheet')->name('accounts.balancesheet');
 	Route::post('accounts/account-statement', 'AccountsController@accountStatement')->name('accounts.statement');
 	Route::resource('accounts', 'AccountsController');

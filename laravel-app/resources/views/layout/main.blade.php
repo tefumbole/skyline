@@ -2814,6 +2814,7 @@
                             <li class=""><a href="#account" aria-expanded="false" data-toggle="collapse"> <i class="dripicons-briefcase"></i><span>{{trans('file.Accounting')}}</span></a>
                                 <ul id="account" class="collapse list-unstyled ">
                                     <li id="chart-of-account-menu"><a href="{{ route('accounts.chart') }}">Chart of Account</a></li>
+                                    <li id="bank-menu"><a href="{{ route('banks.index') }}">Banks</a></li>
                                     @if($index_permission_active)
                                         <li id="account-list-menu"><a href="{{route('accounts.index')}}">{{trans('file.Account List')}}</a></li>
                                         @if($JE_active)

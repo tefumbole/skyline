@@ -4,6 +4,18 @@
     $money = function ($amount) {
         return number_format((float) $amount, 0).' XAF';
     };
+    $debitAccounts = \App\Account::where('is_active', 1)->where('account_no', 'like', '6%')->orderBy('account_no')->get();
+    $creditAccounts = \App\Account::where('is_active', 1)->whereIn('account_no', array('521', '5211', '571'))->orderBy('account_no')->get();
+    $accountLabel = function ($id) use ($debitAccounts, $creditAccounts) {
+        foreach (array($debitAccounts, $creditAccounts) as $list) {
+            foreach ($list as $account) {
+                if ((int) $account->id === (int) $id) {
+                    return $account->account_no.' · '.$account->name;
+                }
+            }
+        }
+        return '';
+    };
 @endphp
 <style>
     .ex-page { max-width: 1080px; margin: 0 auto 32px; padding: 0 12px; }
@@ -89,6 +101,25 @@
                     @endforeach
                 </select>
             </div>
+            <div class="ex-field">
+                <label>Debit account</label>
+                <select name="debit_account_id">
+                    <option value="">Optional</option>
+                    @foreach($debitAccounts as $account)
+                        <option value="{{ $account->id }}">{{ $account->account_no }} · {{ $account->name }}</option>
+                    @endforeach
+                </select>
+            </div>
+            <div class="ex-field">
+                <label>Credit account</label>
+                <select name="credit_account_id">
+                    <option value="">Optional</option>
+                    @foreach($creditAccounts as $account)
+                        <option value="{{ $account->id }}">{{ $account->account_no }} · {{ $account->name }}</option>
+                    @endforeach
+                </select>
+            </div>
+            <p class="ex-meta">Optional. A new expense in this category starts with these accounts, and you can change them on that expense.</p>
             <button class="ex-btn" type="submit">Save category</button>
         </form>
         <div class="ex-grid">
@@ -97,6 +128,9 @@
                 <article class="ex-cat {{ $row && $row['over'] ? 'is-over' : '' }}" style="margin-left: {{ min(3, (int) $category->tree_depth) * 18 }}px;">
                     <h3>{{ $category->name }}</h3>
                     <div class="ex-meta">Code {{ $category->code }}@if($row && $row['parent_name']) · under {{ $row['parent_name'] }}@endif</div>
+                    @if($category->debit_account_id || $category->credit_account_id)
+                        <div class="ex-meta">Debit {{ $accountLabel($category->debit_account_id) ?: 'not set' }} · Credit {{ $accountLabel($category->credit_account_id) ?: 'not set' }}</div>
+                    @endif
                     @if($row && $row['budget'] !== null && $row['budget'] > 0)
                         <div class="ex-meta" style="margin-top:6px;">
                             {{ $money($row['used']) }} of {{ $money($row['budget']) }}
@@ -143,6 +177,24 @@
                                 <option value="">No time frame</option>
                                 @foreach($frames as $months => $label)
                                     <option value="{{ $months }}" {{ (int) $category->budget_months === (int) $months ? 'selected' : '' }}>{{ $label }}</option>
+                                @endforeach
+                            </select>
+                        </div>
+                        <div class="ex-field">
+                            <label>Debit account</label>
+                            <select name="debit_account_id">
+                                <option value="">Optional</option>
+                                @foreach($debitAccounts as $account)
+                                    <option value="{{ $account->id }}" {{ (int) $category->debit_account_id === (int) $account->id ? 'selected' : '' }}>{{ $account->account_no }} · {{ $account->name }}</option>
+                                @endforeach
+                            </select>
+                        </div>
+                        <div class="ex-field">
+                            <label>Credit account</label>
+                            <select name="credit_account_id">
+                                <option value="">Optional</option>
+                                @foreach($creditAccounts as $account)
+                                    <option value="{{ $account->id }}" {{ (int) $category->credit_account_id === (int) $account->id ? 'selected' : '' }}>{{ $account->account_no }} · {{ $account->name }}</option>
                                 @endforeach
                             </select>
                         </div>

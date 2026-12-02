@@ -546,6 +546,66 @@ class ChartOfAccounts
         return 'credit';
     }
 
+    /**
+     * A bank deposit debits the bank and credits the other account.
+     * A withdrawal does the opposite. An opening balance debits the bank and credits capital.
+     * A transfer between two different chart accounts moves the balance from one bank code to the other.
+     */
+    public function postBankSides($bankCode, $otherCode, $amount, $sourceId, $kind)
+    {
+        $this->ensure();
+        $amount = round((float) $amount, 2);
+        $bankCode = (string) $bankCode;
+        $otherCode = (string) $otherCode;
+        if ($amount <= 0 || $bankCode === '' || $otherCode === '') {
+            return;
+        }
+        if ($kind === 'deposit' && $bankCode !== $otherCode) {
+            $this->move($bankCode, $amount, 'bank-deposit', $sourceId, 'in');
+            $this->move($otherCode, $amount, 'bank-deposit-other', $sourceId, $this->creditDirection($otherCode));
+
+            return;
+        }
+        if ($kind === 'withdrawal' && $bankCode !== $otherCode) {
+            $this->move($otherCode, $amount, 'bank-withdrawal-other', $sourceId, $this->debitDirection($otherCode));
+            $this->move($bankCode, $amount, 'bank-withdrawal', $sourceId, 'out');
+
+            return;
+        }
+        if ($kind === 'opening') {
+            $this->move($bankCode, $amount, 'bank-opening', $sourceId, 'in');
+            $this->move('101', $amount, 'bank-opening-capital', $sourceId, 'in');
+
+            return;
+        }
+        if ($kind === 'transfer' && $bankCode !== $otherCode) {
+            $this->move($otherCode, $amount, 'bank-transfer-in', $sourceId, 'in');
+            $this->move($bankCode, $amount, 'bank-transfer-out', $sourceId, 'out');
+        }
+    }
+
+    protected function debitDirection($code)
+    {
+        return $this->debitIncreases($code) ? 'in' : 'out';
+    }
+
+    protected function creditDirection($code)
+    {
+        return $this->debitIncreases($code) ? 'out' : 'in';
+    }
+
+    protected function debitIncreases($code)
+    {
+        foreach ($this->catalog() as $row) {
+            if ((string) $row['code'] === (string) $code) {
+                return $this->balanceSide($row['code'], $row['normal']) === 'debit';
+            }
+        }
+        $first = substr((string) $code, 0, 1);
+
+        return $first !== '7' && $first !== '1';
+    }
+
     protected function isExpenseCode($code)
     {
         $code = (string) $code;

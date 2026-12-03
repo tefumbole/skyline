@@ -537,6 +537,32 @@ class ChartOfAccounts
         return null;
     }
 
+    public function sideOf($code, $normal)
+    {
+        return $this->balanceSide($code, $normal);
+    }
+
+    public function reverseTagged($source, $sourceId)
+    {
+        if (! Schema::hasTable('account_entries') || ! Schema::hasTable('accounts')) {
+            return;
+        }
+        DB::transaction(function () use ($source, $sourceId) {
+            $rows = DB::table('account_entries')->where('source', $source)->where('source_id', $sourceId)->get();
+            foreach ($rows as $row) {
+                $account = Account::where('account_no', (string) $row->account_no)->lockForUpdate()->first();
+                if (! $account) {
+                    continue;
+                }
+                $balance = (float) $account->total_balance;
+                $amount = (float) $row->amount;
+                $account->total_balance = $row->direction === 'out' ? round($balance + $amount, 2) : round($balance - $amount, 2);
+                $account->save();
+            }
+            DB::table('account_entries')->where('source', $source)->where('source_id', $sourceId)->delete();
+        });
+    }
+
     protected function balanceSide($code, $normal)
     {
         if (in_array((string) $code, array('411', '4452', '461', '476', '811'), true) || $normal === 'Debit') {

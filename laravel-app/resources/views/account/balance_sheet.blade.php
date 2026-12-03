@@ -1,152 +1,36 @@
-@extends('layout.main') @section('content')
-
-<section class="forms">
-    <div class="container-fluid">
-        <h3>{{trans('file.Balance Sheet')}}</h3>
-    </div>
-    <div class="table-responsive mb-4">
-        <table id="account-table" class="table table-hover">
-            <thead>
-                <tr>
-                    <th class="not-exported"></th>
-                    <th>{{trans('file.name')}}</th>
-                    <th>{{trans('file.Account No')}}</th>
-                    <th>{{trans('file.Credit')}}</th>
-                    <th>{{trans('file.Debit')}}</th>
-                    <th>{{trans('file.Balance')}}</th>
-                </tr>
-            </thead>
-            <tbody>
-                @foreach($lims_account_list as $key=>$account)
-                <tr>
-                    <td>{{$key}}</td>
-                    <td>{{$account->name}}</td>
-                    <td>{{$account->account_no}}</td>
-                    <td>{{number_format((float)$credit[$key], 2, '.', '')}}</td>
-                    <td>{{number_format((float)($debit[$key] * -1), 2, '.', '')}}</td>
-                    <td>{{number_format((float)($credit[$key] - $debit[$key]), 2, '.', '')}}</td>
-                </tr>
-                @endforeach
-            </tbody>
-            <tfoot class="tfoot active">
-                <th></th>
-                <th>{{trans('file.Total')}}</th>
-                <th></th>
-                <th></th>
-                <th></th>
-                <th></th>
-            </tfoot>
-        </table>
+@extends('layout.main')
+@section('content')
+<style>
+    .oh-page { background:#f3f6fb; margin:-8px -12px 0; padding:12px; }
+    .oh-card { background:#fff; border-radius:18px; box-shadow:0 12px 32px rgba(12,24,48,.08); overflow:hidden; }
+    .oh-head { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:14px 18px; background:#0c1830; }
+    .oh-head h2 { margin:0; color:#e1b368; font-size:14px; font-weight:800; letter-spacing:.08em; text-transform:uppercase; }
+    .oh-head a { color:#0c1830; background:#e1b368; border-radius:999px; font-weight:800; font-size:12px; text-decoration:none; padding:8px 12px; }
+    .oh { padding:14px; }
+    .oh-kicker, .oh-result, .oh-note { margin:0 0 8px; color:#5c6b80; font-size:13px; }
+    .oh-result { color:#0c1830; font-weight:800; }
+    .oh-cols { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+    .oh h3 { margin:0 0 8px; color:#0c1830; font-size:13px; letter-spacing:.06em; text-transform:uppercase; }
+    .oh table { width:100%; border-collapse:collapse; margin-bottom:10px; }
+    .oh th, .oh td { padding:6px 8px; border-bottom:1px solid #eef1f6; font-size:13px; text-align:left; }
+    .oh th { background:#0c1830; color:#e1b368; font-size:11px; letter-spacing:.04em; text-transform:uppercase; }
+    .oh .num { text-align:right; font-variant-numeric:tabular-nums; font-weight:800; white-space:nowrap; }
+    .oh .code { font-weight:800; color:#0c1830; width:52px; }
+    .oh-grand { display:flex; justify-content:space-between; background:#f7f4ee; padding:8px; font-weight:800; color:#0c1830; }
+    @media (max-width:800px) { .oh-cols { grid-template-columns:1fr; } }
+</style>
+<section class="oh-page">
+    <script>
+        $("ul#account").siblings('a').attr('aria-expanded', 'true');
+        $("ul#account").addClass("show");
+        $("#balance-sheet-menu").addClass("active");
+    </script>
+    <div class="oh-card">
+        <div class="oh-head">
+            <h2>Balance sheet</h2>
+            <a href="{{ route('accounts.balancesheet.print') }}" target="_blank">Print or save PDF</a>
+        </div>
+        @include('account.partials.ohada_body')
     </div>
 </section>
-
-<script type="text/javascript">
-    $("ul#account").siblings('a').attr('aria-expanded','true');
-    $("ul#account").addClass("show");
-    $("ul#account #balance-sheet-menu").addClass("active");
-    var table = $('#account-table').DataTable( {
-        "order": [],
-        'language': {
-            'lengthMenu': '_MENU_ {{trans("file.records per page")}}',
-             "info":      '<small>{{trans("file.Showing")}} _START_ - _END_ (_TOTAL_)</small>',
-            "search":  '{{trans("file.Search")}}',
-            'paginate': {
-                    'previous': '<i class="dripicons-chevron-left"></i>',
-                    'next': '<i class="dripicons-chevron-right"></i>'
-            }
-        },
-        'columnDefs': [
-            {
-                "orderable": false,
-                'targets': 0
-            },
-            {
-                'render': function(data, type, row, meta){
-                    if(type === 'display'){
-                        data = '<div class="checkbox"><input type="checkbox" class="dt-checkboxes"><label></label></div>';
-                    }
-
-                   return data;
-                },
-                'checkboxes': {
-                   'selectRow': true,
-                   'selectAllRender': '<div class="checkbox"><input type="checkbox" class="dt-checkboxes"><label></label></div>'
-                },
-                'targets': [0]
-            }
-        ],
-        'select': { style: 'multi',  selector: 'td:first-child'},
-        'lengthMenu': [[10, 25, 50, -1], [10, 25, 50, "All"]],
-        dom: '<"row"lfB>rtip',
-        buttons: [
-            {
-                extend: 'pdf',
-                text: '<i title="export to pdf" class="fa fa-file-pdf-o"></i>',
-                exportOptions: {
-                    columns: ':visible:Not(.not-exported)',
-                    rows: ':visible'
-                },
-                action: function(e, dt, button, config) {
-                    datatable_sum(dt, true);
-                    $.fn.dataTable.ext.buttons.pdfHtml5.action.call(this, e, dt, button, config);
-                    datatable_sum(dt, false);
-                },
-                footer:true
-            },
-            {
-                extend: 'csv',
-                text: '<i title="export to csv" class="fa fa-file-text-o"></i>',
-                exportOptions: {
-                    columns: ':visible:Not(.not-exported)',
-                    rows: ':visible'
-                },
-                action: function(e, dt, button, config) {
-                    datatable_sum(dt, true);
-                    $.fn.dataTable.ext.buttons.pdfHtml5.action.call(this, e, dt, button, config);
-                    datatable_sum(dt, false);
-                },
-                footer:true
-            },
-            {
-                extend: 'print',
-                text: '<i title="print" class="fa fa-print"></i>',
-                exportOptions: {
-                    columns: ':visible:Not(.not-exported)',
-                    rows: ':visible'
-                },
-                action: function(e, dt, button, config) {
-                    datatable_sum(dt, true);
-                    $.fn.dataTable.ext.buttons.print.action.call(this, e, dt, button, config);
-                    datatable_sum(dt, false);
-                },
-                footer:true
-            },
-            {
-                extend: 'colvis',
-                text: '<i title="column visibility" class="fa fa-eye"></i>',
-                columns: ':gt(0)'
-            },
-        ],
-        drawCallback: function () {
-            var api = this.api();
-            datatable_sum(api, false);
-        }
-    } );
-
-    function datatable_sum(dt_selector, is_calling_first) {
-        if (dt_selector.rows( '.selected' ).any() && is_calling_first) {
-            var rows = dt_selector.rows( '.selected' ).indexes();
-
-            $( dt_selector.column( 3 ).footer() ).html(dt_selector.cells( rows, 3, { page: 'current' } ).data().sum().toFixed(2));
-            $( dt_selector.column( 4 ).footer() ).html(dt_selector.cells( rows, 4, { page: 'current' } ).data().sum().toFixed(2));
-            $( dt_selector.column( 5 ).footer() ).html(dt_selector.cells( rows, 5, { page: 'current' } ).data().sum().toFixed(2));
-        }
-        else {
-            $( dt_selector.column( 3 ).footer() ).html(dt_selector.cells( rows, 3, { page: 'current' } ).data().sum().toFixed(2));
-            $( dt_selector.column( 4 ).footer() ).html(dt_selector.cells( rows, 4, { page: 'current' } ).data().sum().toFixed(2));
-            $( dt_selector.column( 5 ).footer() ).html(dt_selector.cells( rows, 5, { page: 'current' } ).data().sum().toFixed(2));
-        }
-    }
-
-</script>
 @endsection

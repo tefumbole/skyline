@@ -12,7 +12,7 @@
     .bnk .amt { text-align:right; font-variant-numeric:tabular-nums; font-weight:800; white-space:nowrap; }
     .bnk .in { color:#178a45; }
     .bnk .out { color:#9b1c1c; }
-    .bnk-form { display:grid; grid-template-columns:repeat(5, minmax(0,1fr)); gap:10px; padding:14px; }
+    .bnk-form { display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:10px; padding:14px; }
     .bnk-form label { display:block; font-size:11px; font-weight:800; color:#5c6b80; letter-spacing:.04em; text-transform:uppercase; margin-bottom:4px; }
     .bnk-form input, .bnk-form select { width:100%; min-height:44px; border:1px solid #d5deea; border-radius:12px; padding:8px 10px; color:#0c1830; box-sizing:border-box; }
     .bnk-form button, .bnk-print { min-height:44px; border:0; border-radius:12px; background:#e1b368; color:#0c1830; font-weight:800; cursor:pointer; padding:0 14px; }
@@ -27,7 +27,7 @@
     <script>
         $("ul#account").siblings('a').attr('aria-expanded', 'true');
         $("ul#account").addClass("show");
-        $("#bank-menu").addClass("active");
+        $("#bank-statements-menu").addClass("active");
     </script>
     @if(session('message'))<div class="alert alert-success no-print">{{ session('message') }}</div>@endif
     @if(session('not_permitted'))<div class="alert alert-danger no-print">{{ session('not_permitted') }}</div>@endif
@@ -62,8 +62,10 @@
                 <thead>
                     <tr>
                         <th>Date</th>
-                        <th>Details</th>
-                        <th>Account</th>
+                        <th>By</th>
+                        <th>Comment</th>
+                        <th>Debit</th>
+                        <th>Credit</th>
                         <th class="amt">In</th>
                         <th class="amt">Out</th>
                         <th class="amt">Balance</th>
@@ -72,8 +74,10 @@
                 <tbody>
                     <tr>
                         <td></td>
+                        <td></td>
                         <td>Opening balance{{ $from ? ' brought forward' : '' }}</td>
                         <td>{{ $bank->chart_account_no }}</td>
+                        <td></td>
                         <td class="amt"></td>
                         <td class="amt"></td>
                         <td class="amt">{{ number_format($shownOpening, 0, '.', ' ') }}</td>
@@ -85,21 +89,36 @@
                             $other = $row->destination;
                             $detail = $row->note ?: ucfirst($row->kind);
                             if ($row->kind === 'transfer' && $other && (int) $row->bank_id === (int) $bank->id) {
-                                $detail = 'Transfer to '.$other->name;
+                                $detail = $row->note ?: 'Transfer to '.$other->name;
                             } elseif ($row->kind === 'transfer' && (int) $row->to_bank_id === (int) $bank->id) {
-                                $detail = 'Transfer from '.optional($row->bank)->name;
+                                $detail = $row->note ?: 'Transfer from '.optional($row->bank)->name;
+                            }
+                            $who = $row->paid_by ?: optional($row->user)->name;
+                            $debit = $row->debitAccount;
+                            $credit = $row->creditAccount;
+                            if (! $debit && $row->kind === 'deposit') {
+                                $debitLabel = $bank->chart_account_no;
+                                $creditLabel = $counter ? $counter->account_no.' · '.$counter->name : '';
+                            } elseif (! $debit && $row->kind === 'withdrawal') {
+                                $debitLabel = $counter ? $counter->account_no.' · '.$counter->name : '';
+                                $creditLabel = $bank->chart_account_no;
+                            } else {
+                                $debitLabel = $debit ? $debit->account_no.' · '.$debit->name : $bank->chart_account_no;
+                                $creditLabel = $credit ? $credit->account_no.' · '.$credit->name : '';
                             }
                         @endphp
                         <tr>
                             <td>{{ \Carbon\Carbon::parse($row->happened_on)->format('M j, Y') }}</td>
+                            <td>{{ $who ?: '—' }}</td>
                             <td>{{ $detail }}</td>
-                            <td>{{ $counter ? $counter->account_no.' · '.$counter->name : ($bank->chart_account_no) }}</td>
+                            <td>{{ $debitLabel }}</td>
+                            <td>{{ $creditLabel }}</td>
                             <td class="amt in">{{ $line['effect'] > 0 ? number_format($line['effect'], 0, '.', ' ') : '' }}</td>
                             <td class="amt out">{{ $line['effect'] < 0 ? number_format(abs($line['effect']), 0, '.', ' ') : '' }}</td>
                             <td class="amt">{{ number_format($line['balance'], 0, '.', ' ') }}</td>
                         </tr>
                     @empty
-                        <tr><td colspan="6">No movements in this period.</td></tr>
+                        <tr><td colspan="8">No movements in this period.</td></tr>
                     @endforelse
                 </tbody>
             </table>
@@ -107,7 +126,7 @@
     </div>
     <form class="bnk-card no-print" method="post" action="{{ route('banks.movements.store', $bank->id) }}">
         @csrf
-        <div class="bnk-head"><h2>Deposit, withdrawal, or transfer</h2></div>
+        <div class="bnk-head"><h2>Deposit or withdrawal</h2></div>
         <div class="bnk-form">
             <div>
                 <label>Date</label>
@@ -125,12 +144,23 @@
                 <label>Amount (XAF)</label>
                 <input type="number" name="amount" min="1" step="1" required>
             </div>
-            <div id="bnk-counter">
-                <label>Chart account</label>
-                <select name="counter_account_id">
+            <div>
+                <label>By</label>
+                <input type="text" name="paid_by" value="{{ auth()->user()->name }}" placeholder="Who handed in or took the money">
+            </div>
+            <div id="bnk-debit">
+                <label>Debit</label>
+                <select name="debit_account_id" id="bnk-debit-select">
                     @foreach($accounts as $account)
-                        @if((string) $account->account_no === (string) $bank->chart_account_no) @continue @endif
-                        <option value="{{ $account->id }}">{{ $account->account_no }} · {{ $account->name }}</option>
+                        <option value="{{ $account->id }}" {{ (int) $account->id === (int) $bankAccountId ? 'selected' : '' }}>{{ $account->account_no }} · {{ $account->name }}</option>
+                    @endforeach
+                </select>
+            </div>
+            <div id="bnk-credit">
+                <label>Credit</label>
+                <select name="credit_account_id" id="bnk-credit-select">
+                    @foreach($accounts as $account)
+                        <option value="{{ $account->id }}" {{ (int) $account->id === (int) $cashAccountId ? 'selected' : '' }}>{{ $account->account_no }} · {{ $account->name }}</option>
                     @endforeach
                 </select>
             </div>
@@ -143,24 +173,38 @@
                 </select>
             </div>
             <div>
-                <label>Note</label>
-                <input type="text" name="note" placeholder="Optional">
+                <label>Comment</label>
+                <input type="text" name="note" placeholder="What this movement is for">
             </div>
             <div>
                 <label>&nbsp;</label>
                 <button type="submit">Record</button>
             </div>
         </div>
-        <p class="note">A deposit debits {{ $bank->chart_account_no }} and credits the account you choose. A withdrawal debits that account and credits {{ $bank->chart_account_no }}.</p>
+        <p class="note">A deposit debits this bank and credits the account the money came from. A withdrawal does the opposite. One of the two accounts has to be {{ $bank->chart_account_no }}.</p>
     </form>
     <script>
         var kind = document.getElementById('bnk-kind');
-        var counter = document.getElementById('bnk-counter');
+        var debit = document.getElementById('bnk-debit');
+        var credit = document.getElementById('bnk-credit');
+        var debitSelect = document.getElementById('bnk-debit-select');
+        var creditSelect = document.getElementById('bnk-credit-select');
         var other = document.getElementById('bnk-other');
+        var bankAccount = '{{ (int) $bankAccountId }}';
+        var cashAccount = '{{ (int) $cashAccountId }}';
         function paint() {
             var transfer = kind.value === 'transfer';
-            counter.hidden = transfer;
+            debit.hidden = transfer;
+            credit.hidden = transfer;
             other.hidden = !transfer;
+            if (kind.value === 'deposit') {
+                debitSelect.value = bankAccount;
+                if (creditSelect.value === bankAccount) creditSelect.value = cashAccount;
+            }
+            if (kind.value === 'withdrawal') {
+                creditSelect.value = bankAccount;
+                if (debitSelect.value === bankAccount) debitSelect.value = cashAccount;
+            }
         }
         kind.addEventListener('change', paint);
         paint();

@@ -275,11 +275,12 @@
               @if($money_transfer_permission_active)
               <li id="money-transfer-menu"><a href="{{route('money-transfers.index')}}">{{trans('file.Money Transfer')}}</a></li>
               @endif
-              @if($balance_sheet_permission_active)
-              <li id="balance-sheet-menu"><a href="{{route('accounts.balancesheet')}}">{{trans('file.Balance Sheet')}}</a></li>
-              @endif
               @if($account_statement_permission_active)
               <li id="account-statement-menu"><a id="account-statement" href="">{{trans('file.Account Statement')}}</a></li>
+              @endif
+              @if($balance_sheet_permission_active)
+              <li id="balance-sheet-menu"><a href="{{route('accounts.balancesheet')}}">{{trans('file.Balance Sheet')}}</a></li>
+              <li id="income-statement-menu"><a href="{{route('accounts.income')}}">Income Statement</a></li>
               @endif
             </ul>
           </li>

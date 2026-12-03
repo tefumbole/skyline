@@ -2816,23 +2816,20 @@
                                 <ul id="account" class="collapse list-unstyled ">
                                     <li id="chart-of-account-menu"><a href="{{ route('accounts.chart') }}">Chart of Account</a></li>
                                     <li id="bank-menu"><a href="{{ route('banks.index') }}">Banks</a></li>
+                                    <li id="bank-statements-menu"><a href="{{ route('banks.statements') }}">Statements</a></li>
                                     @if($index_permission_active)
                                         <li id="account-list-menu"><a href="{{route('accounts.index')}}">{{trans('file.Account List')}}</a></li>
-                                        @if($JE_active)
-                                            <li id="JE-menu">
-                                                <a href="{{url('report/JE')}}">{{trans('file.JE Report')}}</a>
-                                            </li>
-                                        @endif
                                         <li><a id="add-account" href="">{{trans('file.Add Account')}}</a></li>
                                     @endif
                                     @if($money_transfer_permission_active)
                                         <li id="money-transfer-menu"><a href="{{route('money-transfers.index')}}">{{trans('file.Money Transfer')}}</a></li>
                                     @endif
-                                    @if($balance_sheet_permission_active)
-                                        <li id="balance-sheet-menu"><a href="{{route('accounts.balancesheet')}}">{{trans('file.Balance Sheet')}}</a></li>
-                                    @endif
                                     @if($account_statement_permission_active)
                                         <li id="account-statement-menu"><a id="account-statement" href="">{{trans('file.Account Statement')}}</a></li>
+                                    @endif
+                                    @if($balance_sheet_permission_active || $showChart)
+                                        <li id="balance-sheet-menu"><a href="{{route('accounts.balancesheet')}}">{{trans('file.Balance Sheet')}}</a></li>
+                                        <li id="income-statement-menu"><a href="{{route('accounts.income')}}">Income Statement</a></li>
                                     @endif
                                 </ul>
                             </li>
@@ -4432,7 +4429,14 @@
                   'payment-index-menu': 'fa fa-clock-o',
                   'payout-index-menu': 'fa fa-paper-plane',
                   'payout-request-menu': 'fa fa-mobile',
-                  'desposit-index-menu': 'fa fa-university'
+                  'desposit-index-menu': 'fa fa-university',
+                  'chart-of-account-menu': 'dripicons-graph-bar',
+                  'bank-menu': 'dripicons-wallet',
+                  'bank-statements-menu': 'dripicons-document',
+                  'account-list-menu': 'dripicons-view-list',
+                  'money-transfer-menu': 'dripicons-swap',
+                  'balance-sheet-menu': 'dripicons-scale',
+                  'income-statement-menu': 'dripicons-graph-line'
               };
 
               var tabLabelIcons = {

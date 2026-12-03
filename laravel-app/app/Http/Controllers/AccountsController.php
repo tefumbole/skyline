@@ -168,34 +168,65 @@ class AccountsController extends Controller
 
     public function balanceSheet()
     {
-        $role = Role::find(Auth::user()->role_id);
-        if($role->hasPermissionTo('balance-sheet')){
-            $lims_account_list = Account::where('is_active', true)->get();
-            $debit = [];
-            $credit = [];
-            foreach ($lims_account_list as $account) {
-                $payment_recieved = Payment::whereNotNull('sale_id')->where('account_id', $account->id)->sum('amount');
-                $payment_sent = Payment::whereNotNull('purchase_id')->where('account_id', $account->id)->sum('amount');
-                $returns = DB::table('returns')->where('account_id', $account->id)->sum('grand_total');
-                $return_purchase = DB::table('return_purchases')->where('account_id', $account->id)->sum('grand_total');
-                $expenses = DB::table('expenses')->where('account_id', $account->id)->sum('amount');
-                $payrolls = DB::table('payrolls')->where('account_id', $account->id)->sum('amount');
-                $sent_money_via_transfer = MoneyTransfer::where('from_account_id', $account->id)->sum('amount');
-                $recieved_money_via_transfer = MoneyTransfer::where('to_account_id', $account->id)->sum('amount');
-                $account_deposits = Deposit::where('account_id', $account->id)->where(function ($query) {
-                    $query->where('status', 1)->orWhereNull('status');
-                })->sum('amount');
-
-                $credit[] = $payment_recieved + $return_purchase + $recieved_money_via_transfer + $account_deposits + $account->initial_balance;
-                $debit[] = $payment_sent + $returns + $expenses + $payrolls + $sent_money_via_transfer;
-
-                /*$credit[] = $payment_recieved + $return_purchase + $account->initial_balance;
-                $debit[] = $payment_sent + $returns + $expenses + $payrolls;*/
-            }
-            return view('account.balance_sheet', compact('lims_account_list', 'debit', 'credit'));
-        }
-        else
+        if (! $this->canSeeBooks()) {
             return redirect()->back()->with('not_permitted', 'Sorry! You are not allowed to access this module');
+        }
+        $sheet = app(\App\Support\OhadaStatements::class)->balanceSheet();
+        $asOf = date('j F Y');
+
+        return view('account.balance_sheet', compact('sheet', 'asOf'));
+    }
+
+    public function balanceSheetPrint()
+    {
+        if (! $this->canSeeBooks()) {
+            return redirect()->back()->with('not_permitted', 'Sorry! You are not allowed to access this module');
+        }
+        $sheet = app(\App\Support\OhadaStatements::class)->balanceSheet();
+        $asOf = date('j F Y');
+        $back = route('accounts.balancesheet');
+
+        return view('account.statement_print', compact('sheet', 'asOf', 'back'));
+    }
+
+    public function incomeStatement()
+    {
+        if (! $this->canSeeBooks()) {
+            return redirect()->back()->with('not_permitted', 'Sorry! You are not allowed to access this module');
+        }
+        $sheet = app(\App\Support\OhadaStatements::class)->incomeStatement();
+        $asOf = date('j F Y');
+
+        return view('account.income_statement', compact('sheet', 'asOf'));
+    }
+
+    public function incomeStatementPrint()
+    {
+        if (! $this->canSeeBooks()) {
+            return redirect()->back()->with('not_permitted', 'Sorry! You are not allowed to access this module');
+        }
+        $sheet = app(\App\Support\OhadaStatements::class)->incomeStatement();
+        $asOf = date('j F Y');
+        $back = route('accounts.income');
+
+        return view('account.statement_print', compact('sheet', 'asOf', 'back'));
+    }
+
+    private function canSeeBooks()
+    {
+        $user = Auth::user();
+        if (! $user) {
+            return false;
+        }
+        if ($user->hasFullAdminAccess()) {
+            return true;
+        }
+        if (in_array((int) $user->role_id, array(9, 10, 11), true)) {
+            return true;
+        }
+        $role = Role::find($user->role_id);
+
+        return $role && $role->hasPermissionTo('balance-sheet');
     }
 
     public function accountStatement(Request $request)

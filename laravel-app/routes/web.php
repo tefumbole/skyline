@@ -1366,10 +1366,16 @@ Route::group(['middleware' => ['auth', 'active', 'intern.compliance']], function
 	Route::post('accounts/toggle/{id}', 'AccountsController@toggleActive')->name('accounts.toggle');
 	Route::get('accounts/chart', 'AccountsController@chart')->name('accounts.chart');
 	Route::get('banks', 'BankController@index')->name('banks.index');
+	Route::get('banks/statements', 'BankController@statements')->name('banks.statements');
 	Route::post('banks', 'BankController@store')->name('banks.store');
+	Route::post('banks/{bank}/update', 'BankController@update')->name('banks.update');
+	Route::post('banks/{bank}/delete', 'BankController@destroy')->name('banks.destroy');
 	Route::get('banks/{bank}', 'BankController@show')->name('banks.show');
 	Route::post('banks/{bank}/movements', 'BankController@storeMovement')->name('banks.movements.store');
 	Route::get('accounts/balancesheet', 'AccountsController@balanceSheet')->name('accounts.balancesheet');
+	Route::get('accounts/balancesheet/print', 'AccountsController@balanceSheetPrint')->name('accounts.balancesheet.print');
+	Route::get('accounts/income', 'AccountsController@incomeStatement')->name('accounts.income');
+	Route::get('accounts/income/print', 'AccountsController@incomeStatementPrint')->name('accounts.income.print');
 	Route::post('accounts/account-statement', 'AccountsController@accountStatement')->name('accounts.statement');
 	Route::resource('accounts', 'AccountsController');
 	Route::resource('money-transfers', 'MoneyTransferController');

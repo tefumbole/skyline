@@ -13,6 +13,12 @@
     .bnk .in { color:#178a45; }
     .bnk .out { color:#9b1c1c; }
     .bnk a.bank { color:#0c1830; font-weight:800; text-decoration:none; }
+    .bnk details { min-width:220px; }
+    .bnk summary { cursor:pointer; font-weight:800; color:#0c1830; }
+    .bnk details form { display:grid; gap:6px; margin-top:8px; }
+    .bnk details input, .bnk details select { min-height:36px; border:1px solid #d5deea; border-radius:10px; padding:6px 8px; }
+    .bnk details button { min-height:36px; border:0; border-radius:10px; background:#e1b368; color:#0c1830; font-weight:800; cursor:pointer; }
+    .bnk details button.danger { background:#9b1c1c; color:#fff; }
     .bnk-form { display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:10px; padding:14px; }
     .bnk-form label { display:block; font-size:11px; font-weight:800; color:#5c6b80; letter-spacing:.04em; text-transform:uppercase; margin-bottom:4px; }
     .bnk-form input, .bnk-form select { width:100%; min-height:44px; border:1px solid #d5deea; border-radius:12px; padding:8px 10px; color:#0c1830; box-sizing:border-box; }
@@ -41,6 +47,7 @@
                         <th>Number</th>
                         <th>Chart account</th>
                         <th class="amt">Statement balance</th>
+                        <th>Edit</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -50,9 +57,32 @@
                             <td>{{ $bank->account_number ?: '—' }}</td>
                             <td>{{ $bank->chart_account_no }} · {{ $cashCodes[$bank->chart_account_no] ?? '' }}</td>
                             <td class="amt {{ $bank->statementBalance() < 0 ? 'out' : 'in' }}">{{ number_format($bank->statementBalance(), 0, '.', ' ') }}</td>
+                            <td>
+                                <details>
+                                    <summary>Rename or edit</summary>
+                                    <form method="post" action="{{ route('banks.update', $bank->id) }}">
+                                        @csrf
+                                        <label>Name</label>
+                                        <input type="text" name="name" required value="{{ $bank->name }}">
+                                        <label>Account number</label>
+                                        <input type="text" name="account_number" value="{{ $bank->account_number }}">
+                                        <label>Chart account</label>
+                                        <select name="chart_account_no">
+                                            @foreach($cashCodes as $code => $label)
+                                                <option value="{{ $code }}" {{ (string) $code === (string) $bank->chart_account_no ? 'selected' : '' }}>{{ $code }} · {{ $label }}</option>
+                                            @endforeach
+                                        </select>
+                                        <button type="submit">Save</button>
+                                    </form>
+                                    <form method="post" action="{{ route('banks.destroy', $bank->id) }}" onsubmit="return confirm('Delete this bank and take its deposits and withdrawals off the chart?')">
+                                        @csrf
+                                        <button type="submit" class="danger">Delete</button>
+                                    </form>
+                                </details>
+                            </td>
                         </tr>
                     @empty
-                        <tr><td colspan="4">No bank yet. Add the first one below.</td></tr>
+                        <tr><td colspan="5">No bank yet. Add the first one below.</td></tr>
                     @endforelse
                 </tbody>
             </table>

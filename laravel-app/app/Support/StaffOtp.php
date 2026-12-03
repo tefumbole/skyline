@@ -5,32 +5,26 @@ namespace App\Support;
 class StaffOtp
 {
     /**
-     * Login WhatsApp codes are off for every staff account.
-     * Reservations, reviews, and password reset still send their own codes.
+     * Every staff sign-in asks for a WhatsApp code.
+     * Local development skips it. Shop customers keep their own checkout code.
      */
     public static function required($user)
     {
-        if ($user) {
-            self::markVerified($user);
+        if (! $user || LocalDevAuth::skipStaffOtp()) {
+            return false;
+        }
+        if (method_exists($user, 'isShopCustomer') && $user->isShopCustomer()) {
+            return false;
         }
 
-        return false;
+        return true;
     }
 
     /**
-     * The old login pause is finished. Customer sign-in still sends its own code.
+     * Login codes are not paused.
      */
     public static function paused()
     {
         return false;
-    }
-
-    protected static function markVerified($user)
-    {
-        if ((int) $user->otp_verify === 1) {
-            return;
-        }
-
-        $user->update(['otp_verify' => 1, 'otp' => null, 'otp_time' => null]);
     }
 }

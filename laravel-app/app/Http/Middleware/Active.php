@@ -20,6 +20,8 @@ class Active
             if (\Illuminate\Support\Facades\Schema::hasColumn('users', 'must_set_password')
                 && Auth::user()->must_set_password
                 && ! $request->is('staff-set-password')
+                && ! $request->is('otp/screen')
+                && ! $request->is('otp/screen/*')
                 && ! $request->is('logout')) {
                 $request->session()->put('staff_must_set_password', true);
 

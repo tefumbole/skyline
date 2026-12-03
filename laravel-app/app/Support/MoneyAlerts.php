@@ -2,22 +2,11 @@
 
 namespace App\Support;
 
-use App\Notifications\MoneyNotice;
-use App\User;
-
 class MoneyAlerts
 {
     public static function staff($message)
     {
-        $notice = new MoneyNotice($message);
-        $users = User::where('is_active', 1)->whereIn('role_id', [1, 4, 8])->get();
-        foreach ($users as $user) {
-            try {
-                $user->notify($notice);
-            } catch (\Throwable $e) {
-                \Log::warning('money alert: '.$e->getMessage());
-            }
-        }
+        return;
     }
 
     public static function whatsapp($phone, $message)

@@ -2,10 +2,7 @@
 
 namespace App\Services;
 
-use App\ActivityLog;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Str;
 
 class ActivityLogService
 {
@@ -31,61 +28,7 @@ class ActivityLogService
 
     public static function log(array $data, Request $request = null)
     {
-        try {
-            $action = isset($data['action']) ? substr((string) $data['action'], 0, 80) : null;
-            if (! $action) {
-                return null;
-            }
-
-            $entity = isset($data['entity']) ? substr((string) $data['entity'], 0, 120) : null;
-            if ($entity === 'activity_logs') {
-                return null;
-            }
-
-            $user = Auth::user();
-            $roleName = null;
-            if ($user) {
-                try {
-                    $role = \Spatie\Permission\Models\Role::find($user->role_id);
-                    $roleName = $role ? $role->name : null;
-                } catch (\Throwable $e) {
-                    $roleName = null;
-                }
-            }
-
-            $meta = isset($data['metadata']) ? $data['metadata'] : null;
-            if (is_string($meta)) {
-                $decoded = json_decode($meta, true);
-                $meta = json_last_error() === JSON_ERROR_NONE ? $decoded : ['raw' => $meta];
-            }
-
-            return ActivityLog::create([
-                'id' => (string) Str::uuid(),
-                'user_id' => isset($data['user_id'])
-                    ? (string) $data['user_id']
-                    : ($user ? (string) $user->id : null),
-                'user_name' => isset($data['user_name'])
-                    ? $data['user_name']
-                    : ($user ? ($user->name ?: $user->email) : null),
-                'user_role' => isset($data['user_role']) ? $data['user_role'] : $roleName,
-                'action' => $action,
-                'entity' => $entity,
-                'entity_id' => isset($data['entity_id']) ? substr((string) $data['entity_id'], 0, 120) : null,
-                'summary' => isset($data['summary']) ? substr((string) $data['summary'], 0, 500) : null,
-                'metadata' => $meta,
-                'ip_address' => isset($data['ip_address'])
-                    ? $data['ip_address']
-                    : ($request ? self::clientIp($request) : null),
-                'method' => isset($data['method']) ? substr((string) $data['method'], 0, 10) : null,
-                'path' => isset($data['path']) ? substr((string) $data['path'], 0, 500) : null,
-                'status_code' => isset($data['status_code']) ? (int) $data['status_code'] : null,
-                'created_at' => now(),
-            ]);
-        } catch (\Throwable $e) {
-            \Log::warning('[activity-log] failed: '.$e->getMessage());
-
-            return null;
-        }
+        return null;
     }
 
     public static function shouldSkip(Request $request)

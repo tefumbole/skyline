@@ -28,13 +28,14 @@ class AssetController extends Controller
     public function __construct() {
 
         $this->middleware(function ($request, $next) {
+            $all_permission = array();
             $role = Role::find(Auth::user()->role_id);
-            $permissions = Role::findByName($role->name)->permissions;
-
-            foreach ($permissions as $permission) {
-                $all_permission[] = $permission->name;
+            if ($role) {
+                foreach ($role->permissions as $permission) {
+                    $all_permission[] = $permission->name;
+                }
             }
-            View::share ( 'all_permission', $all_permission);
+            View::share('all_permission', $all_permission);
 
             return $next($request);
         });

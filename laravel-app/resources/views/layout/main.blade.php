@@ -2695,7 +2695,7 @@
                             ['role_id', $role->id]
                         ])->first();
                         ?>
-                        @if($index_permission_active)
+                        @if($index_permission_active || (Auth::check() && (int) Auth::user()->role_id === 9))
                             <li><a href="#assets" aria-expanded="false" data-toggle="collapse"> <i class="dripicons-home"></i><span>{{trans('file.Fixed Assets')}}</span><span></a>
                                 <ul id="assets" class="collapse list-unstyled ">
                                     @if($skyCan('asset-dashboard'))<li id="assets-dashboard-menu"><a href="{{route('asset.dashboard')}}">{{trans('file.Assets Dashboard')}}</a></li>@endif

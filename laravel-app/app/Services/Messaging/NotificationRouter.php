@@ -206,12 +206,14 @@ class NotificationRouter
             return ['success' => true, 'skipped' => true, 'provider' => 'none'];
         }
 
-        $otpTemplate = app(TwilioTemplateSender::class)->sendSharedOtp($phone, $otp, $expiresMinutes);
-        if (! empty($otpTemplate['success'])) {
-            return $otpTemplate;
-        }
-
         $message = WhatsAppMessage::otpMessage($otp, $purpose, $expiresMinutes);
+
+        if ($this->whatsappProvider() === 'TWILIO') {
+            $otpTemplate = app(TwilioTemplateSender::class)->sendSharedOtp($phone, $otp, $expiresMinutes);
+            if (! empty($otpTemplate['success'])) {
+                return $otpTemplate;
+            }
+        }
         $serial = LetterReference::extractFromText($message) ?: WhatsAppMessage::otpPurposeLabel($purpose);
         $purposeLabel = WhatsAppMessage::otpPurposeLabel($purpose);
         $minutes = max(1, (int) $expiresMinutes);
@@ -223,7 +225,7 @@ class NotificationRouter
                 $vars = $this->statusVariablesFrom($message, [
                     'title' => 'Authentication',
                     'name' => 'Client',
-                    'message' => "Authentication\n\n".$otp."\n\nIt expires in ".$minutes." minutes. Do not share it.",
+                    'message' => $otp."\n\nThis is your verification code.\nIt expires in ".$minutes." minutes. Do not share this code.",
                     'reference' => $serial,
                     'details' => 'Expires in '.$minutes.' minutes',
                 ]);

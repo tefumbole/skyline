@@ -134,7 +134,7 @@ class HomeController extends Controller
     public function otpCheckStore(Request $request) {
         $user = Auth::user();
 
-        if ($request->otp == $user->otp && $user->otp_time > date('Y-m-d H:i:s', strtotime('-5 minutes'))) {
+        if ($request->otp == $user->otp && $user->otp_time > date('Y-m-d H:i:s', strtotime('-10 minutes'))) {
             $user->update(['otp' => null, 'otp_time' => null, 'otp_verify' => '1']);
             \App\Services\ActivityLogService::log([
                 'action' => 'login',
@@ -177,16 +177,16 @@ class HomeController extends Controller
     protected function otpExpirySecondsRemaining($user)
     {
         if (empty($user->otp_time)) {
-            return 300;
+            return 600;
         }
 
         $elapsed = time() - strtotime($user->otp_time);
 
-        return max(0, 300 - $elapsed);
+        return max(0, 600 - $elapsed);
     }
 
     public function sendOTP($user) {
-        if (!empty($user->otp_time) && $user->otp_time >= date('Y-m-d H:i:s', strtotime('-5 minutes'))) {
+        if (!empty($user->otp_time) && $user->otp_time >= date('Y-m-d H:i:s', strtotime('-10 minutes'))) {
             return null;
         }
 

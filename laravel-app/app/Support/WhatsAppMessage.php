@@ -583,8 +583,15 @@ class WhatsAppMessage
     public static function otpMessage($otp, $purpose = 'login', $expiresMinutes = 10)
     {
         $minutes = max(1, (int) $expiresMinutes);
+        $digits = preg_replace('/\D+/', '', (string) $otp);
+        if ($digits === '') {
+            $digits = trim((string) $otp);
+        }
 
-        return "*Authentication*\n\n*{$otp}*\n\nIt expires in {$minutes} minutes. Do not share it.";
+        return self::statusBlock('🔐', 'Authentication')
+            ."*{$digits}*\n\n"
+            ."This is your verification code.\n"
+            ."It expires in {$minutes} minutes. Do not share this code.";
     }
 
     public static function accountCreated($name, $phone, $password, $loginUrl = null, $note = null)

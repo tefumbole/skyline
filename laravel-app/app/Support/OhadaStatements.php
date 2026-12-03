@@ -8,6 +8,8 @@ class OhadaStatements
 {
     protected $chart;
 
+    protected $used = array();
+
     public function __construct(ChartOfAccounts $chart)
     {
         $this->chart = $chart;
@@ -15,174 +17,378 @@ class OhadaStatements
 
     public function balanceSheet()
     {
-        $this->chart->ensure();
-        $actif = array(
-            'fixed' => $this->group('Actif immobilisé'),
-            'stock' => $this->group('Stocks'),
-            'receivable' => $this->group('Créances'),
-            'cash' => $this->group('Trésorerie'),
+        $map = $this->load();
+        $land = $this->asset($map, array('221', '231'));
+        $furniture = $this->asset($map, array('244'));
+        $kitchen = $this->asset($map, array('241'));
+        $computers = $this->asset($map, array('213'));
+        $vehicle = $this->asset($map, array('245'));
+        $depreciation = $this->asset($map, array('283', '284'));
+        list($extraFixed, $extraFixedSum) = $this->leftovers($map, '2', true);
+        $nonCurrent = round($land + $furniture + $kitchen + $computers + $vehicle + $depreciation + $extraFixedSum, 2);
+
+        $stock = $this->asset($map, array('311', '312', '331'));
+        $debtors = $this->asset($map, array('411'));
+        $prepaid = $this->asset($map, array('476'));
+        $vatRecoverable = $this->asset($map, array('4452'));
+        $this->used['461'] = true;
+        list($extraCurrent, $extraCurrentSum) = $this->leftovers($map, '3', true);
+        list($extraReceivable, $extraReceivableSum) = $this->leftovers($map, '4', true);
+        $current = round($stock + $debtors + $prepaid + $vatRecoverable + $extraCurrentSum + $extraReceivableSum, 2);
+
+        $cashHand = $this->assetIfDebit($map, '571');
+        $cashBank = $this->assetIfDebit($map, '521');
+        $mobile = $this->assetIfDebit($map, '5211');
+        list($extraCash, $extraCashSum) = $this->leftovers($map, '5', true);
+        $treasury = round($cashHand + $cashBank + $mobile + $extraCashSum, 2);
+        $totalAssets = round($nonCurrent + $current + $treasury, 2);
+
+        $capital = $this->equity($map, '101');
+        $added = $this->equity($map, '106');
+        $reserves = $this->equity($map, '110');
+        $closedProfit = $this->equity($map, '130');
+        $closedLoss = $this->equity($map, '139');
+        $drawings = round(0 - $this->asset($map, array('461')), 2);
+        $result = $this->result($map);
+        list($extraEquity, $extraEquitySum) = $this->leftovers($map, '1', true);
+        $equityTotal = round($capital + $added + $reserves + $closedProfit + $closedLoss + $result + $drawings - $extraEquitySum, 2);
+
+        $creditors = $this->liability($map, array('401'));
+        $salaries = $this->liability($map, array('421'));
+        $taxes = $this->liability($map, array('4431', '447'));
+        $social = $this->liability($map, array('431'));
+        $deposits = $this->liability($map, array('4191'));
+        $deferred = $this->liability($map, array('477'));
+        list($extraPayable, $extraPayableSum) = $this->leftovers($map, '4', false);
+        $currentLiabilities = round($creditors + $salaries + $taxes + $social + $deposits + $deferred + $extraPayableSum, 2);
+
+        $loans = $this->liability($map, array('162'));
+        list($extraLong, $extraLongSum) = $this->leftovers($map, '1', false);
+        $longTerm = round($loans + $extraLongSum, 2);
+
+        $overdraftHand = $this->liabilityIfCredit($map, '571');
+        $overdraftBank = $this->liabilityIfCredit($map, '521');
+        $overdraftMobile = $this->liabilityIfCredit($map, '5211');
+        list($extraOverdraft, $extraOverdraftSum) = $this->leftovers($map, '5', false);
+        $overdraft = round($overdraftHand + $overdraftBank + $overdraftMobile + $extraOverdraftSum, 2);
+        $totalPassif = round($equityTotal + $currentLiabilities + $longTerm + $overdraft, 2);
+
+        $sections = array(
+            $this->section('Assets', array(
+                $this->head('Non-current assets'),
+                $this->line('Land and buildings', $land),
+                $this->line('Furniture and fittings', $furniture),
+                $this->line('Kitchen equipment, refrigerators and freezers', $kitchen),
+                $this->line('Computers and office equipment', $computers),
+                $this->line('Vehicle', $vehicle),
+                $this->line('Accumulated depreciation', $depreciation),
+            )),
         );
-        $passif = array(
-            'equity' => $this->group('Capitaux propres'),
-            'loan' => $this->group('Dettes financières'),
-            'payable' => $this->group('Dettes circulantes'),
-            'overdraft' => $this->group('Trésorerie passif'),
+        $sections[0]['lines'] = array_merge($sections[0]['lines'], $extraFixed, array(
+            $this->total('Total non-current assets', $nonCurrent),
+            $this->head('Current assets'),
+            $this->line('Closing stock', $stock),
+        ));
+        $sections[0]['lines'] = array_merge($sections[0]['lines'], $extraCurrent, array(
+            $this->line('Debtors', $debtors),
+            $this->line('Prepaid expenses', $prepaid),
+            $this->line('Recoverable VAT', $vatRecoverable),
+        ), $extraReceivable, array(
+            $this->total('Total current assets', $current),
+            $this->head('Cash'),
+            $this->line('Cash in hand', $cashHand),
+            $this->line('Cash at bank', $cashBank),
+            $this->line('Mobile money', $mobile),
+        ), $extraCash, array(
+            $this->total('Total cash', $treasury),
+            $this->grand('Total assets', $totalAssets),
+        ));
+
+        $passifLines = array(
+            $this->head('Owners\' equity'),
+            $this->line('Opening capital', $capital),
+            $this->line('Additional capital introduced', $added),
+            $this->line('Reserves and retained earnings', $reserves),
+            $this->line('Net profit already closed', $closedProfit),
+            $this->line('Net loss already closed', $closedLoss),
+            $this->line('Net profit for the period', $result),
+            $this->line('Drawings', $drawings),
         );
-        $result = 0.0;
-        foreach ($this->chart->catalog() as $row) {
-            $balance = round((float) Account::where('account_no', $row['code'])->value('total_balance'), 2);
-            if (abs($balance) < 0.5) {
-                continue;
-            }
-            $class = (string) $row['class'];
-            $debit = $this->debitPosition($row, $balance);
-            if (in_array($class, array('6', '7', '8'), true)) {
-                $result = round($result - $debit, 2);
-                continue;
-            }
-            $line = array('code' => $row['code'], 'name' => $row['name'], 'amount' => abs($debit));
-            if ($class === '1') {
-                $line['amount'] = round(0 - $debit, 2);
-                $key = (string) $row['code'] === '162' ? 'loan' : 'equity';
-                $passif[$key]['lines'][] = $line;
-                continue;
-            }
-            if (strpos((string) $row['code'], '28') === 0 || $class === '2') {
-                $line['amount'] = round($debit, 2);
-                $actif['fixed']['lines'][] = $line;
-                continue;
-            }
-            if ($class === '3') {
-                $line['amount'] = round($debit, 2);
-                $actif['stock']['lines'][] = $line;
-                continue;
-            }
-            if ($debit >= 0) {
-                $key = $class === '5' ? 'cash' : 'receivable';
-                $actif[$key]['lines'][] = $line;
-            } else {
-                $key = $class === '5' ? 'overdraft' : 'payable';
-                $passif[$key]['lines'][] = $line;
-            }
+        foreach ($extraEquity as $line) {
+            $line['detail'] = round(0 - (float) $line['detail'], 2);
+            $passifLines[] = $line;
         }
-        if (abs($result) >= 0.5) {
-            $passif['equity']['lines'][] = array(
-                'code' => $result >= 0 ? '130' : '139',
-                'name' => $result >= 0 ? 'Résultat net de l\'exercice (bénéfice)' : 'Résultat net de l\'exercice (perte)',
-                'amount' => round($result, 2),
-            );
-        }
-        $actifTotal = 0.0;
-        $passifTotal = 0.0;
-        foreach ($actif as $key => $group) {
-            $actif[$key]['total'] = $this->sumLines($group['lines']);
-            $actifTotal = round($actifTotal + $actif[$key]['total'], 2);
-        }
-        foreach ($passif as $key => $group) {
-            $passif[$key]['total'] = $this->sumLines($group['lines']);
-            $passifTotal = round($passifTotal + $passif[$key]['total'], 2);
-        }
+        $passifLines = array_merge($passifLines, array(
+            $this->total('Total owners\' equity', $equityTotal),
+            $this->head('Current liabilities'),
+            $this->line('Creditors', $creditors),
+            $this->line('Outstanding salaries', $salaries),
+            $this->line('Electricity, water and rent payable', 0),
+            $this->line('Taxes payable', $taxes),
+            $this->line('Social security payable', $social),
+            $this->line('Guest deposits and advances', $deposits),
+            $this->line('Deferred income', $deferred),
+        ), $extraPayable, array(
+            $this->total('Total current liabilities', $currentLiabilities),
+            $this->head('Non-current liabilities'),
+            $this->line('Bank loans and long-term borrowing', $loans),
+        ), $extraLong, array(
+            $this->total('Total non-current liabilities', $longTerm),
+            $this->head('Cash overdraft'),
+            $this->line('Cash in hand overdrawn', $overdraftHand),
+            $this->line('Bank overdraft', $overdraftBank),
+            $this->line('Mobile money overdrawn', $overdraftMobile),
+        ), $extraOverdraft, array(
+            $this->total('Total cash overdraft', $overdraft),
+            $this->grand('Total equity and liabilities', $totalPassif),
+        ));
 
         return array(
             'title' => 'Balance sheet',
             'ohada' => 'Bilan',
-            'actif' => array_values($actif),
-            'passif' => array_values($passif),
-            'actif_total' => $actifTotal,
-            'passif_total' => $passifTotal,
-            'result' => round($result, 2),
+            'kind' => 'balance',
+            'sections' => array($sections[0], array('title' => 'Equity and liabilities', 'lines' => $passifLines)),
+            'actif_total' => $totalAssets,
+            'passif_total' => $totalPassif,
+            'result' => $result,
         );
     }
 
     public function incomeStatement()
     {
-        $this->chart->ensure();
-        $products = array(
-            'operating' => $this->group('Produits d\'exploitation'),
-            'financial' => $this->group('Produits financiers'),
-            'hao' => $this->group('Produits HAO'),
+        $map = $this->load();
+        $salesCodes = array();
+        foreach ($map as $code => $item) {
+            if ($item['class'] === '7' && $code !== '771') {
+                $salesCodes[] = $code;
+            }
+        }
+        $salesLines = array();
+        $sales = 0.0;
+        foreach ($salesCodes as $code) {
+            $amount = round(0 - $map[$code]['debit'], 2);
+            $this->used[$code] = true;
+            if (abs($amount) < 0.5 && ! in_array($code, array('7011', '7012', '7061'), true)) {
+                continue;
+            }
+            $salesLines[] = $this->line($map[$code]['name'], $amount);
+            $sales = round($sales + $amount, 2);
+        }
+        $purchases = $this->charge($map, array('601'));
+        $closingStock = 0.0;
+        foreach (array('311', '312', '331') as $code) {
+            if (isset($map[$code])) {
+                $closingStock = round($closingStock + $map[$code]['debit'], 2);
+            }
+        }
+        $gross = round($sales - $purchases, 2);
+
+        $named = array(
+            array('661', 'Salaries and wages'),
+            array('664', 'Social charges'),
+            array('605', 'Electricity, water, gas and fuel'),
+            array('628', 'Telephone and internet'),
+            array('624', 'Repairs and maintenance'),
+            array('622', 'Rent'),
+            array('604', 'Cleaning'),
+            array('627', 'Marketing and advertising'),
+            array('625', 'Insurance'),
+            array('632', 'Commissions'),
+            array('641', 'Taxes and duties'),
+            array('681', 'Depreciation'),
+            array('658', 'Other expenses'),
         );
-        $charges = array(
-            'operating' => $this->group('Charges d\'exploitation'),
-            'financial' => $this->group('Charges financières'),
-            'hao' => $this->group('Charges HAO'),
-            'tax' => $this->group('Impôts sur le résultat'),
+        $expenseLines = array($this->line('Transportation', 0));
+        $expenses = 0.0;
+        foreach ($named as $pair) {
+            $amount = $this->charge($map, array($pair[0]));
+            $expenseLines[] = $this->line($pair[1], $amount);
+            $expenses = round($expenses + $amount, 2);
+        }
+        list($extraExpenses, $extraExpenseSum) = $this->leftovers($map, '6', true);
+        list($creditExpenses, $creditExpenseSum) = $this->leftovers($map, '6', false);
+        foreach ($creditExpenses as $index => $line) {
+            $creditExpenses[$index]['detail'] = round(0 - (float) $line['detail'], 2);
+        }
+        $expenses = round($expenses + $extraExpenseSum - $creditExpenseSum, 2);
+        $operating = round($gross - $expenses, 2);
+
+        $interestIncome = round(0 - $this->charge($map, array('771')), 2);
+        $this->used['771'] = true;
+        $bankCharges = $this->charge($map, array('631'));
+        $interestExpense = $this->charge($map, array('671'));
+        $financial = round($interestIncome - $bankCharges - $interestExpense, 2);
+        $haoIncome = round(0 - $this->charge($map, array('821')), 2);
+        $this->used['821'] = true;
+        $haoCharge = $this->charge($map, array('811'));
+        $tax = $this->charge($map, array('695'));
+        $net = round($operating + $financial + $haoIncome - $haoCharge - $tax, 2);
+
+        $lines = array_merge(
+            array($this->head('Sales')),
+            $salesLines,
+            array(
+                $this->total('Total sales', $sales),
+                $this->head('Cost of goods sold'),
+                $this->line('Opening stock', 0),
+                $this->line('Purchases', $purchases),
+                $this->line('Closing stock (balance sheet only)', $closingStock),
+                $this->total('Cost of goods sold', $purchases),
+                $this->total('Gross profit', $gross),
+                $this->head('Operating expenses'),
+            ),
+            $expenseLines,
+            $extraExpenses,
+            $creditExpenses,
+            array(
+                $this->total('Total operating expenses', $expenses),
+                $this->total('Operating profit', $operating),
+                $this->head('Financial items'),
+                $this->line('Interest income', $interestIncome),
+                $this->line('Bank charges', $bankCharges),
+                $this->line('Interest expense', $interestExpense),
+                $this->total('Financial result', $financial),
+                $this->head('Outside ordinary activities'),
+                $this->line('Proceeds from asset sales', $haoIncome),
+                $this->line('Book value of assets sold', $haoCharge),
+                $this->head('Income tax'),
+                $this->line('Income tax', $tax),
+                $this->grand('Net profit', $net),
+            )
         );
-        foreach ($this->chart->catalog() as $row) {
-            $balance = round((float) Account::where('account_no', $row['code'])->value('total_balance'), 2);
-            if (abs($balance) < 0.5) {
-                continue;
-            }
-            $class = (string) $row['class'];
-            if (! in_array($class, array('6', '7', '8'), true)) {
-                continue;
-            }
-            $code = (string) $row['code'];
-            $debit = $this->debitPosition($row, $balance);
-            $line = array('code' => $code, 'name' => $row['name'], 'amount' => 0);
-            if ($class === '7' || $code === '821') {
-                $line['amount'] = round(0 - $debit, 2);
-                $key = $code === '771' ? 'financial' : ($code === '821' ? 'hao' : 'operating');
-                $products[$key]['lines'][] = $line;
-                continue;
-            }
-            $line['amount'] = round($debit, 2);
-            if ($code === '811') {
-                $charges['hao']['lines'][] = $line;
-            } elseif ($code === '695') {
-                $charges['tax']['lines'][] = $line;
-            } elseif ($code === '631' || $code === '671') {
-                $charges['financial']['lines'][] = $line;
-            } else {
-                $charges['operating']['lines'][] = $line;
-            }
-        }
-        $productTotal = 0.0;
-        $chargeTotal = 0.0;
-        foreach ($products as $group) {
-            $productTotal = round($productTotal + $this->sumLines($group['lines']), 2);
-        }
-        foreach ($charges as $group) {
-            $chargeTotal = round($chargeTotal + $this->sumLines($group['lines']), 2);
-        }
-        $result = round($productTotal - $chargeTotal, 2);
-        if ($result >= 0.5) {
-            $charges['result'] = $this->group('Résultat');
-            $charges['result']['lines'][] = array(
-                'code' => '130',
-                'name' => 'Résultat net (bénéfice)',
-                'amount' => $result,
-                'result' => true,
-            );
-        } elseif ($result <= -0.5) {
-            $products['result'] = $this->group('Résultat');
-            $products['result']['lines'][] = array(
-                'code' => '139',
-                'name' => 'Résultat net (perte)',
-                'amount' => abs($result),
-                'result' => true,
-            );
-        }
-        $productTotal = 0.0;
-        $chargeTotal = 0.0;
-        foreach ($products as $key => $group) {
-            $products[$key]['total'] = $this->sumLines($group['lines']);
-            $productTotal = round($productTotal + $products[$key]['total'], 2);
-        }
-        foreach ($charges as $key => $group) {
-            $charges[$key]['total'] = $this->sumLines($group['lines']);
-            $chargeTotal = round($chargeTotal + $charges[$key]['total'], 2);
-        }
 
         return array(
             'title' => 'Income statement',
             'ohada' => 'Compte de résultat',
-            'products' => array_values($products),
-            'charges' => array_values($charges),
-            'product_total' => $productTotal,
-            'charge_total' => $chargeTotal,
-            'result' => $result,
+            'kind' => 'income',
+            'sections' => array(array('title' => 'Income statement', 'lines' => $lines)),
+            'product_total' => $sales,
+            'charge_total' => round($purchases + $expenses + $bankCharges + $interestExpense + $haoCharge + $tax, 2),
+            'result' => $net,
         );
+    }
+
+    protected function load()
+    {
+        $this->chart->ensure();
+        $this->used = array();
+        $map = array();
+        foreach ($this->chart->catalog() as $row) {
+            $balance = round((float) Account::where('account_no', $row['code'])->value('total_balance'), 2);
+            $map[(string) $row['code']] = array(
+                'name' => $row['name'],
+                'class' => (string) $row['class'],
+                'debit' => $this->debitPosition($row, $balance),
+            );
+        }
+
+        return $map;
+    }
+
+    protected function result($map)
+    {
+        $result = 0.0;
+        foreach ($map as $item) {
+            if (! in_array($item['class'], array('6', '7', '8'), true)) {
+                continue;
+            }
+            $result = round($result - $item['debit'], 2);
+        }
+
+        return $result;
+    }
+
+    protected function asset($map, $codes)
+    {
+        $sum = 0.0;
+        foreach ($codes as $code) {
+            $this->used[(string) $code] = true;
+            if (isset($map[$code])) {
+                $sum = round($sum + $map[$code]['debit'], 2);
+            }
+        }
+
+        return $sum;
+    }
+
+    protected function assetIfDebit($map, $code)
+    {
+        $debit = isset($map[$code]) ? $map[$code]['debit'] : 0.0;
+        if ($debit < -0.5) {
+            return 0.0;
+        }
+        $this->used[(string) $code] = true;
+
+        return round($debit, 2);
+    }
+
+    protected function equity($map, $code)
+    {
+        $this->used[(string) $code] = true;
+        $debit = isset($map[$code]) ? $map[$code]['debit'] : 0.0;
+
+        return round(0 - $debit, 2);
+    }
+
+    protected function charge($map, $codes)
+    {
+        return $this->asset($map, $codes);
+    }
+
+    protected function liability($map, $codes)
+    {
+        $sum = 0.0;
+        foreach ($codes as $code) {
+            $debit = isset($map[$code]) ? $map[$code]['debit'] : 0.0;
+            if ($debit > 0.5) {
+                continue;
+            }
+            $this->used[(string) $code] = true;
+            $sum = round($sum + (0 - $debit), 2);
+        }
+
+        return $sum;
+    }
+
+    protected function liabilityIfCredit($map, $code)
+    {
+        if (! empty($this->used[(string) $code])) {
+            return 0.0;
+        }
+        $debit = isset($map[$code]) ? $map[$code]['debit'] : 0.0;
+        if ($debit >= -0.5) {
+            $this->used[(string) $code] = true;
+
+            return 0.0;
+        }
+        $this->used[(string) $code] = true;
+
+        return round(0 - $debit, 2);
+    }
+
+    protected function leftovers($map, $class, $debitSide)
+    {
+        $lines = array();
+        $sum = 0.0;
+        foreach ($map as $code => $item) {
+            if (! empty($this->used[$code]) || $item['class'] !== (string) $class) {
+                continue;
+            }
+            if (abs($item['debit']) < 0.5) {
+                $this->used[$code] = true;
+                continue;
+            }
+            $isDebit = $item['debit'] > 0;
+            if ($isDebit !== $debitSide) {
+                continue;
+            }
+            $this->used[$code] = true;
+            $amount = $debitSide ? $item['debit'] : round(0 - $item['debit'], 2);
+            $lines[] = $this->line($code.' · '.$item['name'], $amount);
+            $sum = round($sum + $amount, 2);
+        }
+
+        return array($lines, $sum);
     }
 
     protected function debitPosition($row, $balance)
@@ -192,18 +398,28 @@ class OhadaStatements
         return $side === 'debit' ? (float) $balance : 0 - (float) $balance;
     }
 
-    protected function group($title)
+    protected function section($title, $lines)
     {
-        return array('title' => $title, 'lines' => array(), 'total' => 0);
+        return array('title' => $title, 'lines' => $lines);
     }
 
-    protected function sumLines($lines)
+    protected function head($name)
     {
-        $total = 0.0;
-        foreach ($lines as $line) {
-            $total = round($total + (float) $line['amount'], 2);
-        }
+        return array('name' => $name, 'detail' => null, 'total' => null, 'strong' => false, 'head' => true);
+    }
 
-        return $total;
+    protected function line($name, $detail)
+    {
+        return array('name' => $name, 'detail' => round((float) $detail, 2), 'total' => null, 'strong' => false, 'head' => false);
+    }
+
+    protected function total($name, $amount)
+    {
+        return array('name' => $name, 'detail' => null, 'total' => round((float) $amount, 2), 'strong' => true, 'head' => false);
+    }
+
+    protected function grand($name, $amount)
+    {
+        return array('name' => $name, 'detail' => null, 'total' => round((float) $amount, 2), 'strong' => true, 'head' => false, 'grand' => true);
     }
 }

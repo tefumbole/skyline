@@ -370,6 +370,7 @@
             body.sidebar-open .account-dock { display: none; }
             @media (max-width: 1199.98px) {
                 .account-dock { bottom: calc(10px + env(safe-area-inset-bottom)); }
+                #content { padding-bottom: calc(84px + env(safe-area-inset-bottom)); }
             }
 
             .side-navbar .side-menu li a {
@@ -3578,16 +3579,16 @@
               <div class="account-dock-menu" id="account-dock-menu" hidden>
                   <a href="{{ route('user.profile', ['id' => Auth::id()]) }}">Profile</a>
                   <a href="{{ route('user.profile', ['id' => Auth::id()]) }}#change-password">Change password</a>
+                  <form action="{{ route('logout') }}" method="POST">
+                      @csrf
+                      <button type="submit" class="is-logout">Log out</button>
+                  </form>
               </div>
               <div class="account-dock-row">
                   <button type="button" class="account-dock-btn" id="account-dock-btn" aria-expanded="false" aria-controls="account-dock-menu">
                       <span class="account-dock-avatar">{{ $userInitial }}</span>
                       <span class="account-dock-name">{{ Auth::user()->name }}</span>
                   </button>
-                  <form action="{{ route('logout') }}" method="POST">
-                      @csrf
-                      <button type="submit" class="account-dock-logout">Log out</button>
-                  </form>
               </div>
           </div>
           <script>
@@ -4844,12 +4845,8 @@
             <button type="button" class="stay" id="sky-order-pop-close">Dismiss all</button>
         </div>
         @php
-            $stationAlarm = auth()->check() && ! auth()->user()->hasFullAdminAccess() && (
-                \App\Services\Restaurant\RestaurantAccess::can(auth()->user(), 'kitchen-orders')
-                || \App\Services\Restaurant\RestaurantAccess::can(auth()->user(), 'bar-orders')
-                || \App\Services\Restaurant\RestaurantAccess::can(auth()->user(), 'orders-restaurant-index')
-                || \App\Services\Restaurant\RestaurantAccess::can(auth()->user(), 'orders-bar-index')
-            );
+            $stationRole = strtolower((string) auth()->user()->roleName());
+            $stationAlarm = in_array($stationRole, ['restaurant', 'kitchen', 'bar', 'bartender'], true);
         @endphp
         <script>
             (function () {
@@ -4931,7 +4928,7 @@
                         }
                         var word = item.status === 'ready' ? (where || 'Ready for delivery') : 'Waiting';
                         var by = item.status !== 'ready' && item.placed_by ? ('<br>' + esc(item.placed_by)) : '';
-                        var dismiss = item.status === 'awaiting' ? '' : '<button type="button" class="stay" data-dismiss-id="' + esc(item.id) + '">Dismiss</button>';
+                        var dismiss = (item.status === 'awaiting' && stationAlarm) ? '' : '<button type="button" class="stay" data-dismiss-id="' + esc(item.id) + '">Dismiss</button>';
                         return '<div class="sky-order-row"><p><strong>' + esc(word) + '</strong>' +
                             (item.status === 'ready' ? '' : (' · ' + esc(item.lane_label))) +
                             '<br>' + esc(item.ref) + ' · ' + esc(item.name) + ' × ' + esc(item.qty) + by + '</p>' +
@@ -4978,7 +4975,7 @@
                     queue.forEach(function (item) {
                         if (String(item.id) === id && item.status === 'awaiting') held = true;
                     });
-                    if (held) return;
+                    if (held && stationAlarm) return;
                     var seen = seenMap();
                     seen[id] = Date.now();
                     saveSeen(seen);
@@ -4988,10 +4985,10 @@
                 closeBtn.addEventListener('click', function () {
                     var seen = seenMap();
                     queue.forEach(function (item) {
-                        if (item.status !== 'awaiting') seen[String(item.id)] = Date.now();
+                        if (!stationAlarm || item.status !== 'awaiting') seen[String(item.id)] = Date.now();
                     });
                     saveSeen(seen);
-                    queue = queue.filter(function (item) { return item.status === 'awaiting'; });
+                    queue = stationAlarm ? queue.filter(function (item) { return item.status === 'awaiting'; }) : [];
                     render();
                 });
                 var inflight = false;
@@ -5014,7 +5011,7 @@
                             wait = 4000;
                             var seen = seenMap();
                             queue = (data.items || []).filter(function (item) {
-                                if (item.status === 'awaiting') return true;
+                                if (item.status === 'awaiting') return stationAlarm || !seen[String(item.id)];
                                 return item.status === 'ready' && !seen[String(item.id)];
                             });
                             render();

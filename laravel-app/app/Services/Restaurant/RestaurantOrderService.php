@@ -24,6 +24,14 @@ use Illuminate\Support\Facades\Schema;
 
 class RestaurantOrderService
 {
+    /** @var array<int, bool> */
+    protected $applied = [];
+
+    public function transitionApplied(RestaurantOrderItem $item)
+    {
+        return ! empty($this->applied[$item->id]);
+    }
+
     public function attachFromRequest(Sale $sale, Request $request)
     {
         if (! Schema::hasTable('restaurant_orders')) {
@@ -248,6 +256,7 @@ class RestaurantOrderService
         $this->event($item->order, $item, 'accepted', $user->id, $minutes.' min');
         $note = 'Ready in about '.$minutes.' minutes.';
         $this->notify($item->order, $this->orderNotice($item->order, 'Order accepted', $note));
+        $this->applied[$item->id] = true;
 
         return $item;
     }
@@ -282,6 +291,7 @@ class RestaurantOrderService
         $item->save();
         $this->event($item->order, $item, 'ready', $user->id, null);
         $this->notify($item->order, $this->orderNotice($item->order, 'Ready for delivery', $item->product_name.' is ready.'));
+        $this->applied[$item->id] = true;
 
         return $item;
     }
@@ -298,6 +308,7 @@ class RestaurantOrderService
         if ($order && $order->isFulfilled()) {
             $this->sendDeliveredNotice($order);
         }
+        $this->applied[$item->id] = true;
 
         return $item;
     }
@@ -962,6 +973,30 @@ class RestaurantOrderService
             }
             $bin->save();
         }
+    }
+
+    public function ticketPayload(RestaurantOrderItem $item)
+    {
+        $item->loadMissing(['order.sale.customer', 'order.diningTable']);
+        $order = $item->order;
+        $sale = $order ? $order->sale : null;
+
+        return [
+            'id' => (int) $item->id,
+            'status' => (string) $item->status,
+            'lane' => (string) ($item->lane ?: RestaurantAccess::itemStation($item)),
+            'name' => (string) $item->product_name,
+            'qty' => $item->qty,
+            'reference' => $sale ? (string) $sale->reference_no : '',
+            'guest' => ($sale && $sale->customer) ? (string) $sale->customer->name : '',
+            'payment' => $order ? (string) $order->paymentLabel() : '',
+            'accepted_by' => $item->accepted_by ? (int) $item->accepted_by : null,
+            'accepted_at' => $item->accepted_at ? (string) $item->accepted_at : null,
+            'ready_by' => $item->ready_by ? (int) $item->ready_by : null,
+            'ready_at' => $item->ready_at ? (string) $item->ready_at : null,
+            'delivered_by' => $item->delivered_by ? (int) $item->delivered_by : null,
+            'delivered_at' => $item->delivered_at ? (string) $item->delivered_at : null,
+        ];
     }
 
     protected function qty(RestaurantOrderItem $item)

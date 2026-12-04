@@ -42,6 +42,7 @@ class ExpenseController extends Controller
             'stats' => ExpenseBoard::categoryStats($categories),
             'canAdd' => ExpenseBoard::canAdd(Auth::user()),
             'canEdit' => ExpenseBoard::canEdit(Auth::user()),
+            'canCategories' => ExpenseBoard::canManageCategories(Auth::user()),
         ]);
     }
 

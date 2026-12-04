@@ -20,11 +20,23 @@ class ExpenseBoard
         if (! $user) {
             return false;
         }
-        if (method_exists($user, 'hasFullAdminAccess') && $user->hasFullAdminAccess()) {
+        if (self::fullExpenseAccess($user)) {
             return true;
         }
 
         return self::roleHas($user, 'expenses-index') || self::roleHas($user, 'expense_categories');
+    }
+
+    public static function canManageCategories($user)
+    {
+        if (! $user) {
+            return false;
+        }
+        if (self::fullExpenseAccess($user)) {
+            return true;
+        }
+
+        return self::roleHas($user, 'expense_categories');
     }
 
     public static function canAdd($user)
@@ -32,7 +44,7 @@ class ExpenseBoard
         if (! $user) {
             return false;
         }
-        if (method_exists($user, 'hasFullAdminAccess') && $user->hasFullAdminAccess()) {
+        if (self::fullExpenseAccess($user)) {
             return true;
         }
 
@@ -44,11 +56,24 @@ class ExpenseBoard
         if (! $user) {
             return false;
         }
-        if (method_exists($user, 'hasFullAdminAccess') && $user->hasFullAdminAccess()) {
+        if (self::fullExpenseAccess($user)) {
             return true;
         }
 
         return self::roleHas($user, 'expenses-edit') || self::roleHas($user, 'expenses-index');
+    }
+
+    /** Administrators and the accountant use the whole expenses menu. */
+    protected static function fullExpenseAccess($user)
+    {
+        if (method_exists($user, 'hasFullAdminAccess') && $user->hasFullAdminAccess()) {
+            return true;
+        }
+        if ((int) $user->role_id === 9) {
+            return true;
+        }
+
+        return method_exists($user, 'roleName') && strcasecmp((string) $user->roleName(), 'Accountant') === 0;
     }
 
     protected static function roleHas($user, $permission)

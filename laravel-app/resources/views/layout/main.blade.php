@@ -2329,15 +2329,16 @@
                         @endif
                         @php
                             $expenseMenu = \App\Support\ExpenseBoard::canView(Auth::user());
+                            $expenseCategories = \App\Support\ExpenseBoard::canManageCategories(Auth::user());
                         @endphp
-                        @if($expenseMenu || $skyCan('expense_categories'))
+                        @if($expenseMenu || $expenseCategories)
                             <li>
                                 <a href="#expense" data-nav-key="expenses" aria-expanded="false" data-toggle="collapse"> <i class="dripicons-wallet"></i><span>Expenses</span></a>
                                 <ul id="expense" class="collapse list-unstyled ">
-                                    @if($skyCan('expenses-index') || Auth::user()->hasFullAdminAccess())
+                                    @if($expenseMenu)
                                     <li id="exp-list-menu"><a href="{{ route('expenses.index') }}">Expenses</a></li>
                                     @endif
-                                    @if($skyCan('expense_categories') || Auth::user()->hasFullAdminAccess())
+                                    @if($expenseCategories)
                                     <li id="exp-cat-menu"><a href="{{ route('expense_categories.index') }}">Categories &amp; budgets</a></li>
                                     @endif
                                 </ul>

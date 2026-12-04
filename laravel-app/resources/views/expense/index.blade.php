@@ -18,7 +18,7 @@
             $cashAccountId = (int) $account->id;
         }
     }
-    $categoryChoices = $categories->map(function ($category) use ($stats, $chart, $debitIds) {
+    $categoryChoices = $categories->map(function ($category) use ($stats, $chart, $debitIds, $cashAccountId) {
         $parent = ($category->parent_id && isset($stats[$category->parent_id])) ? $stats[$category->parent_id]['name'] : '';
         $debitCode = $chart->expenseCode($category->name, '') ?: '658';
         $storedDebit = (int) $category->debit_account_id;
@@ -137,6 +137,10 @@
     @endif
     @if(session()->has('not_permitted'))
         <div class="alert alert-danger">{{ session('not_permitted') }}</div>
+    @endif
+
+    @if(!empty($canCategories))
+        <p style="margin:0 0 12px;"><a href="{{ route('expense_categories.index') }}" style="color:#0c1830;font-weight:700;">Categories &amp; budgets</a></p>
     @endif
 
     @if($canAdd || $canEdit)

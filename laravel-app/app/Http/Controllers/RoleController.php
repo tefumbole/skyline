@@ -15,7 +15,8 @@ class RoleController extends Controller
     public function index()
     {
         $role = Role::find(Auth::user()->role_id);
-        if (\App\Support\StaffOtp::required(Auth::user()) && Auth::user()->otp_verify == 0) {
+        if (\App\Support\StaffOtp::required(Auth::user())
+            && ! \App\Support\StaffOtp::sessionVerified(Auth::user())) {
             return redirect()->route('check.otp');
         }
 

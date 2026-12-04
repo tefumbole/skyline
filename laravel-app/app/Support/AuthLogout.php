@@ -44,6 +44,8 @@ class AuthLogout
             'beyond_intended',
             'staff_must_set_password',
             'otp',
+            StaffOtp::SESSION_KEY,
+            StaffOtp::PENDING_KEY,
         ]);
         $request->session()->invalidate();
         $request->session()->regenerateToken();

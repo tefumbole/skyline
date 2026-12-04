@@ -199,6 +199,7 @@ class BeyondAuthController extends Controller
         $posUser->otp_verify = 1;
         $posUser->save();
         Auth::guard('web')->login($posUser, true);
+        \App\Support\StaffOtp::markSessionVerified($posUser);
 
         return true;
     }
@@ -216,6 +217,7 @@ class BeyondAuthController extends Controller
         $posUser->otp_verify = 1;
         $posUser->save();
         Auth::guard('web')->login($posUser, true);
+        \App\Support\StaffOtp::markSessionVerified($posUser);
 
         return true;
     }
@@ -306,6 +308,9 @@ class BeyondAuthController extends Controller
         app(\App\Services\Cloud\CloudCompanyAccess::class)->ensureRole($staff, true);
         $staff->refresh();
         Auth::guard('web')->login($staff, true);
+        // This browser must pass WhatsApp OTP; do not flip users.otp_verify to 0
+        // (that used to cancel sales/user-create on every other open session).
+        \App\Support\StaffOtp::clearSession($request->session());
 
         if (Auth::guard('beyond')->check()) {
             Auth::guard('beyond')->logout();
@@ -315,7 +320,7 @@ class BeyondAuthController extends Controller
         $role = Role::find(Auth::user()->role_id);
         if ($role && ! Auth::user()->isShopCustomer()) {
             if (\App\Support\StaffOtp::required(Auth::user())) {
-                Auth::user()->update(['otp_verify' => 0, 'otp' => null, 'otp_time' => null]);
+                Auth::user()->update(['otp' => null, 'otp_time' => null]);
                 \App\Services\ActivityLogService::log([
                     'action' => 'login',
                     'entity' => 'auth',
@@ -328,6 +333,7 @@ class BeyondAuthController extends Controller
             }
 
             Auth::user()->update(['otp_verify' => 1, 'otp' => null, 'otp_time' => null]);
+            \App\Support\StaffOtp::markSessionVerified(Auth::user(), $request->session());
             \App\Services\ActivityLogService::log([
                 'action' => 'login',
                 'entity' => 'auth',
@@ -353,11 +359,11 @@ class BeyondAuthController extends Controller
         // ERP shop-customer role (legacy POS customer login)
         if (\App\Support\StaffOtp::paused()) {
             Auth::user()->update(['otp_verify' => 1, 'otp' => null, 'otp_time' => null]);
+            \App\Support\StaffOtp::markSessionVerified(Auth::user(), $request->session());
 
             return redirect(\App\Support\AuthIntended::afterLogin(Auth::user()));
         }
 
-        Auth::user()->update(['otp_verify' => 0]);
         try {
             $otp = app(LoginController::class)->sendOTP(Auth::user()->phone);
         } catch (\Throwable $e) {

@@ -46,11 +46,13 @@ class HomeController extends Controller
 
     public function dashboard()
     {
-        if (Auth::user()->otp_verify == 0 && \App\Support\StaffOtp::required(Auth::user())) {
+        if (\App\Support\StaffOtp::required(Auth::user())
+            && ! \App\Support\StaffOtp::sessionVerified(Auth::user())) {
             return redirect()->route('check.otp');
         }
         if (! \App\Support\StaffOtp::required(Auth::user()) && Auth::user()->otp_verify == 0) {
             Auth::user()->update(['otp_verify' => 1, 'otp' => null, 'otp_time' => null]);
+            \App\Support\StaffOtp::markSessionVerified(Auth::user());
         }
         if (Auth::user()->isStationStaff()) {
             return view('dashboard.station', [
@@ -62,10 +64,7 @@ class HomeController extends Controller
     }
 
     public function logout() {
-        $user = Auth::user();
-        $user->update(['otp_verify' => '0']);
-        Auth::logout();
-        return redirect()->route('login');
+        return \App\Support\AuthLogout::perform(request());
     }
 
     public function otpCheck(){
@@ -74,6 +73,7 @@ class HomeController extends Controller
         // Local: skip WhatsApp OTP entirely and enter admin.
         if (! \App\Support\StaffOtp::required($user)) {
             $user->update(['otp_verify' => 1, 'otp' => null, 'otp_time' => null]);
+            \App\Support\StaffOtp::markSessionVerified($user);
 
             return $this->redirectAfterStaffOtp($user);
         }
@@ -136,6 +136,7 @@ class HomeController extends Controller
 
         if ($request->otp == $user->otp && $user->otp_time > date('Y-m-d H:i:s', strtotime('-10 minutes'))) {
             $user->update(['otp' => null, 'otp_time' => null, 'otp_verify' => '1']);
+            \App\Support\StaffOtp::markSessionVerified($user, $request->session());
             \App\Services\ActivityLogService::log([
                 'action' => 'login',
                 'entity' => 'auth',
@@ -410,7 +411,8 @@ echo $response;
             } catch (\Throwable $e) {
             }
         }
-        if (\App\Support\StaffOtp::required(Auth::user()) && Auth::user()->otp_verify == 0) {
+        if (\App\Support\StaffOtp::required(Auth::user())
+            && ! \App\Support\StaffOtp::sessionVerified(Auth::user())) {
             return redirect()->route('check.otp');
         }
         if (Auth::user()->isStationStaff()) {

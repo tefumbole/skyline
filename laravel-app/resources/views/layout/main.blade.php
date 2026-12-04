@@ -2779,28 +2779,28 @@
                             ['role_id', $role->id]
                         ])->first();
                         $index_permission = DB::table('permissions')->where('name', 'account-index')->first();
-                        $index_permission_active = DB::table('role_has_permissions')->where([
+                        $index_permission_active = $index_permission ? DB::table('role_has_permissions')->where([
                             ['permission_id', $index_permission->id],
                             ['role_id', $role->id]
-                        ])->first();
+                        ])->first() : null;
 
                         $money_transfer_permission = DB::table('permissions')->where('name', 'money-transfer')->first();
-                        $money_transfer_permission_active = DB::table('role_has_permissions')->where([
+                        $money_transfer_permission_active = $money_transfer_permission ? DB::table('role_has_permissions')->where([
                             ['permission_id', $money_transfer_permission->id],
                             ['role_id', $role->id]
-                        ])->first();
+                        ])->first() : null;
 
                         $balance_sheet_permission = DB::table('permissions')->where('name', 'balance-sheet')->first();
-                        $balance_sheet_permission_active = DB::table('role_has_permissions')->where([
+                        $balance_sheet_permission_active = $balance_sheet_permission ? DB::table('role_has_permissions')->where([
                             ['permission_id', $balance_sheet_permission->id],
                             ['role_id', $role->id]
-                        ])->first();
+                        ])->first() : null;
 
                         $account_statement_permission = DB::table('permissions')->where('name', 'account-statement')->first();
-                        $account_statement_permission_active = DB::table('role_has_permissions')->where([
+                        $account_statement_permission_active = $account_statement_permission ? DB::table('role_has_permissions')->where([
                             ['permission_id', $account_statement_permission->id],
                             ['role_id', $role->id]
-                        ])->first();
+                        ])->first() : null;
                         $JE_active = DB::table('permissions')
                             ->join('role_has_permissions', 'permissions.id', '=', 'role_has_permissions.permission_id')
                             ->where([

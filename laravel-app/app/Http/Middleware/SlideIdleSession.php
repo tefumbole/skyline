@@ -6,11 +6,28 @@ use Closure;
 use Illuminate\Auth\SessionGuard;
 use Illuminate\Support\Facades\Auth;
 
+/**
+ * Keep the remember cookie aligned with the idle window so a second tab
+ * does not drop the signed-in session. Failures must never break sales,
+ * user create, or any other response.
+ */
 class SlideIdleSession
 {
     public function handle($request, Closure $next)
     {
         $response = $next($request);
+
+        try {
+            $this->slide($request);
+        } catch (\Throwable $e) {
+            report($e);
+        }
+
+        return $response;
+    }
+
+    protected function slide($request)
+    {
         $minutes = max(1, (int) config('session.lifetime', 240));
 
         foreach (array('web', 'beyond') as $name) {
@@ -19,8 +36,15 @@ class SlideIdleSession
                 continue;
             }
             $user = $guard->user();
+            if (! $user) {
+                continue;
+            }
             $token = $user->getRememberToken();
             if ($token === null || $token === '') {
+                continue;
+            }
+            $password = $user->getAuthPassword();
+            if ($password === null || $password === '') {
                 continue;
             }
             $cookieName = $guard->getRecallerName();
@@ -36,7 +60,7 @@ class SlideIdleSession
             }
             cookie()->queue(cookie(
                 $cookieName,
-                $user->getAuthIdentifier().'|'.$token.'|'.$user->getAuthPassword(),
+                $user->getAuthIdentifier().'|'.$token.'|'.$password,
                 $minutes,
                 config('session.path'),
                 config('session.domain'),
@@ -46,7 +70,5 @@ class SlideIdleSession
                 config('session.same_site')
             ));
         }
-
-        return $response;
     }
 }

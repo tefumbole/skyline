@@ -27,10 +27,10 @@
                         ['permissions.name', 'category'],
                         ['role_id', $role->id] ])->first();
                 $index_permission = DB::table('permissions')->where('name', 'products-index')->first();
-                $index_permission_active = DB::table('role_has_permissions')->where([
+                $index_permission_active = $index_permission ? DB::table('role_has_permissions')->where([
                     ['permission_id', $index_permission->id],
                     ['role_id', $role->id]
-                ])->first();
+                ])->first() : null;
 
                 $print_barcode = DB::table('permissions')->where('name', 'print_barcode')->first();
                 $print_barcode_active = DB::table('role_has_permissions')->where([
@@ -84,10 +84,10 @@
                 @endif
                 <?php
                 $index_permission = DB::table('permissions')->where('name', 'purchases-index')->first();
-                $index_permission_active = DB::table('role_has_permissions')->where([
+                $index_permission_active = $index_permission ? DB::table('role_has_permissions')->where([
                     ['permission_id', $index_permission->id],
                     ['role_id', $role->id]
-                ])->first();
+                ])->first() : null;
                 ?>
                 @if($index_permission_active)
                     <li><a href="#purchase" aria-expanded="false" data-toggle="collapse"> <i class="dripicons-card"></i><span>{{trans('file.Purchase')}}</span></a>
@@ -165,10 +165,10 @@
 
                 <?php
                 $index_permission = DB::table('permissions')->where('name', 'expenses-index')->first();
-                $index_permission_active = DB::table('role_has_permissions')->where([
+                $index_permission_active = $index_permission ? DB::table('role_has_permissions')->where([
                     ['permission_id', $index_permission->id],
                     ['role_id', $role->id]
-                ])->first();
+                ])->first() : null;
                 ?>
                 @if($index_permission_active)
                     <li><a href="#expense" aria-expanded="false" data-toggle="collapse"> <i class="dripicons-wallet"></i><span>{{trans('file.Expense')}}</span></a>
@@ -192,10 +192,10 @@
                 @endif
                 <?php
                 $index_permission = DB::table('permissions')->where('name', 'quotes-index')->first();
-                $index_permission_active = DB::table('role_has_permissions')->where([
+                $index_permission_active = $index_permission ? DB::table('role_has_permissions')->where([
                     ['permission_id', $index_permission->id],
                     ['role_id', $role->id]
-                ])->first();
+                ])->first() : null;
                 ?>
                 @if($index_permission_active)
                     <li><a href="#quotation" aria-expanded="false" data-toggle="collapse"> <i class="dripicons-document"></i><span>{{trans('file.Quotation')}}</span><span></a>
@@ -217,10 +217,10 @@
                 {{--                    fixed assets--}}
                 <?php
                 $index_permission = DB::table('permissions')->where('name', 'fixed_assets')->first();
-                $index_permission_active = DB::table('role_has_permissions')->where([
+                $index_permission_active = $index_permission ? DB::table('role_has_permissions')->where([
                     ['permission_id', $index_permission->id],
                     ['role_id', $role->id]
-                ])->first();
+                ])->first() : null;
                 $index_permission_report = DB::table('permissions')->where('name', 'fixed_assets_report')->first();
                 $index_permission_report_active = DB::table('role_has_permissions')->where([
                     ['permission_id', $index_permission_report->id],
@@ -316,10 +316,10 @@
                 {{--                    end fixed assets--}}
                 <?php
                 $index_permission = DB::table('permissions')->where('name', 'transfers-index')->first();
-                $index_permission_active = DB::table('role_has_permissions')->where([
+                $index_permission_active = $index_permission ? DB::table('role_has_permissions')->where([
                     ['permission_id', $index_permission->id],
                     ['role_id', $role->id]
-                ])->first();
+                ])->first() : null;
                 ?>
                 @if($index_permission_active)
                     <li><a href="#transfer" aria-expanded="false" data-toggle="collapse"> <i class="dripicons-export"></i><span>{{trans('file.Transfer')}}</span></a>
@@ -374,28 +374,28 @@
                     ['role_id', $role->id]
                 ])->first();
                 $index_permission = DB::table('permissions')->where('name', 'account-index')->first();
-                $index_permission_active = DB::table('role_has_permissions')->where([
+                $index_permission_active = $index_permission ? DB::table('role_has_permissions')->where([
                     ['permission_id', $index_permission->id],
                     ['role_id', $role->id]
-                ])->first();
+                ])->first() : null;
 
                 $money_transfer_permission = DB::table('permissions')->where('name', 'money-transfer')->first();
-                $money_transfer_permission_active = DB::table('role_has_permissions')->where([
+                $money_transfer_permission_active = $money_transfer_permission ? DB::table('role_has_permissions')->where([
                     ['permission_id', $money_transfer_permission->id],
                     ['role_id', $role->id]
-                ])->first();
+                ])->first() : null;
 
                 $balance_sheet_permission = DB::table('permissions')->where('name', 'balance-sheet')->first();
-                $balance_sheet_permission_active = DB::table('role_has_permissions')->where([
+                $balance_sheet_permission_active = $balance_sheet_permission ? DB::table('role_has_permissions')->where([
                     ['permission_id', $balance_sheet_permission->id],
                     ['role_id', $role->id]
-                ])->first();
+                ])->first() : null;
 
                 $account_statement_permission = DB::table('permissions')->where('name', 'account-statement')->first();
-                $account_statement_permission_active = DB::table('role_has_permissions')->where([
+                $account_statement_permission_active = $account_statement_permission ? DB::table('role_has_permissions')->where([
                     ['permission_id', $account_statement_permission->id],
                     ['role_id', $role->id]
-                ])->first();
+                ])->first() : null;
                 $JE_active = DB::table('permissions')
                     ->join('role_has_permissions', 'permissions.id', '=', 'role_has_permissions.permission_id')
                     ->where([

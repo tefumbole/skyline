@@ -3,9 +3,11 @@
 namespace App\Support;
 
 use App\Services\ActivityLogService;
+use Illuminate\Auth\SessionGuard;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
 
 /**
  * End every session (ERP + Beyond portal) so login cannot bounce the user back in.
@@ -33,9 +35,7 @@ class AuthLogout
             Auth::guard('web')->logout();
         }
 
-        if (Auth::guard('beyond')->check()) {
-            Auth::guard('beyond')->logout();
-        }
+        self::endGuards();
 
         $request->session()->forget([
             'beyond_otp_verified',
@@ -51,5 +51,39 @@ class AuthLogout
         $request->session()->regenerateToken();
 
         return redirect()->route('beyond.home');
+    }
+
+    /**
+     * Drop every signed-in guard and its remember-me cookie.
+     * A leftover cookie must not sign the person back in on the next click.
+     */
+    public static function endGuards()
+    {
+        foreach (array('web', 'beyond') as $name) {
+            $guard = Auth::guard($name);
+            if (! $guard instanceof SessionGuard) {
+                continue;
+            }
+            $user = $guard->user();
+            if ($user && method_exists($user, 'setRememberToken')) {
+                try {
+                    $user->setRememberToken(Str::random(60));
+                    $user->save();
+                } catch (\Throwable $e) {
+                }
+            }
+            $guard->logout();
+            cookie()->queue(cookie(
+                $guard->getRecallerName(),
+                '',
+                -2628000,
+                config('session.path', '/'),
+                config('session.domain'),
+                (bool) config('session.secure'),
+                true,
+                false,
+                config('session.same_site') ?: 'lax'
+            ));
+        }
     }
 }

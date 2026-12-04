@@ -467,7 +467,16 @@ class UserController extends Controller
             return redirect()->back()->with('not_permitted', 'This feature is disable for demo!');
 
         $this->validate($request, [
+            'username' => [
+                'required',
+                'string',
+                'max:100',
+                Rule::unique('users', 'username')->ignore($id)->where(function ($query) {
+                    return $query->where('is_deleted', false);
+                }),
+            ],
             'name' => [
+                'required',
                 'max:255',
                 Rule::unique('users')->ignore($id)->where(function ($query) {
                     return $query->where('is_deleted', false);

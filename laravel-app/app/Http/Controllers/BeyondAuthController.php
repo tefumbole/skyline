@@ -33,8 +33,7 @@ class BeyondAuthController extends Controller
         // The public Login button must always ask for a username and password.
         // An open admin session must not skip the form.
         if (Auth::guard('web')->check() || Auth::guard('beyond')->check()) {
-            Auth::guard('web')->logout();
-            Auth::guard('beyond')->logout();
+            \App\Support\AuthLogout::endGuards();
             $request->session()->invalidate();
             $request->session()->regenerateToken();
         }

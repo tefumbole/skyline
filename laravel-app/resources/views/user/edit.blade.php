@@ -61,8 +61,17 @@
                             <div class="row">
                                 <div class="col-md-6">
                                     <div class="form-group">
-                                        <label><strong>{{trans('file.UserName')}} *</strong> </label>
-                                        <input type="text" name="name" required class="form-control" value="{{$lims_user_data->name}}">
+                                        <label><strong>Username *</strong></label>
+                                        <input type="text" name="username" required class="form-control" value="{{ old('username', $lims_user_data->username) }}" autocomplete="off">
+                                        @if($errors->has('username'))
+                                       <span>
+                                           <strong>{{ $errors->first('username') }}</strong>
+                                        </span>
+                                        @endif
+                                    </div>
+                                    <div class="form-group">
+                                        <label><strong>Name *</strong></label>
+                                        <input type="text" name="name" required class="form-control" value="{{ old('name', $lims_user_data->name) }}">
                                         @if($errors->has('name'))
                                        <span>
                                            <strong>{{ $errors->first('name') }}</strong>
@@ -70,9 +79,9 @@
                                         @endif
                                     </div>
                                     <div class="form-group">
-                                        <label><strong>{{trans('file.Change Password')}}</strong> </label>
+                                        <label><strong>Password</strong></label>
                                         <div class="input-group">
-                                            <input type="password" name="password" class="form-control">
+                                            <input type="password" name="password" class="form-control" autocomplete="new-password" placeholder="Leave blank to keep the current password">
                                             <div class="input-group-append">
                                                 <button id="genbutton" type="button" class="btn btn-default">{{trans('file.Generate')}}</button>
                                             </div>

@@ -17,6 +17,10 @@ class SlideIdleSession
     {
         $response = $next($request);
 
+        if ($request->is('logout') || $request->is('login') || $request->is('login/*') || $request->is('portal/logout') || $request->is('portal/logout/*')) {
+            return $response;
+        }
+
         try {
             $this->slide($request);
         } catch (\Throwable $e) {

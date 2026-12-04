@@ -1,0 +1,17 @@
+---
+description: Raise the ERP version on every production deploy
+alwaysApply: true
+---
+
+# Version on every deploy
+
+Every change that is deployed to production must raise the version in the same commit that ships.
+
+- Source of truth: `laravel-app/VERSION`. The screen shows `BCL_ERP_V` plus that number.
+- Raise the patch only: `3.9.20` → `3.9.21`. Leave the minor and major alone unless the user asks for a larger step.
+- Keep these three files on the same number:
+  - `laravel-app/VERSION`
+  - `src/constants/appVersion.js`
+  - `apps/api/src/constants/appVersion.js`
+- `.githooks/pre-commit` does this when Git is using those hooks. If a commit is created without the hook, bump the three files before the push.
+- After the production pull, sync the stored setting as `www-data` with `HOME=/tmp` and `php7.4 artisan app:sync-version`. Do not run `config:cache`.

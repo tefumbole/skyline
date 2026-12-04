@@ -1,10 +1,8 @@
 #!/usr/bin/env bash
-# Auto-increment the app version on every commit.
-# Source of truth: laravel-app/VERSION (semver x.y.z), read by App\Support\AppVersion.
+# Raise the ERP patch on every commit that is meant to ship.
+# Source of truth: laravel-app/VERSION (semver x.y.z) → display BCL_ERP_Vx.y.z
 #
-# Scheme:
-#   patch 0–9, then roll to next minor (2.3.9 → 2.4.0)
-#   minor 0–9, then roll to next major (2.9.9 → 3.0.0)
+# 3.9.20 → 3.9.21. Minor and major stay put unless someone edits VERSION by hand.
 #
 # Skip once with:  SKIP_VERSION_BUMP=1 git commit ...
 set -euo pipefail
@@ -18,7 +16,7 @@ FILE="$ROOT/laravel-app/VERSION"
 current="$(tr -d '[:space:]' < "$FILE")"
 case "$current" in
   [0-9]*.[0-9]*.[0-9]*) ;;
-  *) exit 0 ;;  # not a semver we understand — leave it alone
+  *) exit 0 ;;
 esac
 
 major="${current%%.*}"
@@ -26,18 +24,21 @@ rest="${current#*.}"
 minor="${rest%%.*}"
 patch="${rest#*.}"
 
-patch=$((patch + 1))
-if [ "$patch" -ge 10 ]; then
-  patch=0
-  minor=$((minor + 1))
-fi
-if [ "$minor" -ge 10 ]; then
-  minor=0
-  major=$((major + 1))
-fi
+# Extra dots (1.2.3.4) are not this scheme.
+case "$patch" in
+  *[!0-9]*) exit 0 ;;
+esac
 
-next="${major}.${minor}.${patch}"
-
+next="${major}.${minor}.$((patch + 1))"
 printf '%s\n' "$next" > "$FILE"
 git add "$FILE"
+
+label="BCL_ERP_V${next}"
+for rel in src/constants/appVersion.js apps/api/src/constants/appVersion.js; do
+  js="$ROOT/$rel"
+  [ -f "$js" ] || continue
+  perl -pi -e "s/export const APP_VERSION = '[^']*';/export const APP_VERSION = '${label}';/" "$js"
+  git add "$js"
+done
+
 echo "[pre-commit] version bumped: $current -> $next"

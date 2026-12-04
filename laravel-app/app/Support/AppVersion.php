@@ -26,8 +26,8 @@ class AppVersion
     }
 
     /**
-     * Canonical ERP display: BCL_ERP_V2.3.0
-     * Bump scheme: patch 0–9 → next minor; minor 0–9 → next major (2.9.9 → 3.0.0).
+     * Canonical ERP display: BCL_ERP_V3.9.21
+     * Each deploy raises the patch (3.9.20 → 3.9.21).
      */
     public static function erp()
     {

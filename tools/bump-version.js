@@ -3,8 +3,8 @@
  * Increment ERP version (BCL_ERP_Vx.y.z) in frontend + API constants.
  *
  * Scheme (same as .githooks/pre-commit):
- *   patch 0–9, then next minor (2.3.9 → 2.4.0)
- *   minor 0–9, then next major (2.9.9 → 3.0.0)
+ *   raise the patch on every bump (3.9.20 → 3.9.21).
+ *   minor and major change only when VERSION is edited by hand.
  *
  * laravel-app/VERSION is the single source of truth when present.
  */
@@ -32,17 +32,9 @@ function readVersion(filePath) {
 function bumpVersionString(version) {
   const match = version.match(VERSION_RE);
   if (!match) throw new Error(`Invalid version format: ${version}`);
-  let major = Number(match[1]);
-  let minor = Number(match[2]);
-  let patch = Number(match[3]) + 1;
-  if (patch >= 10) {
-    patch = 0;
-    minor += 1;
-  }
-  if (minor >= 10) {
-    minor = 0;
-    major += 1;
-  }
+  const major = Number(match[1]);
+  const minor = Number(match[2]);
+  const patch = Number(match[3]) + 1;
   return `BCL_ERP_V${major}.${minor}.${patch}`;
 }
 
@@ -62,10 +54,16 @@ function readLaravelVersion() {
   return /^\d+\.\d+\.\d+$/.test(raw) ? `BCL_ERP_V${raw}` : null;
 }
 
+function writeLaravelVersion(nextVersion) {
+  const file = path.join(ROOT, 'laravel-app/VERSION');
+  const semver = nextVersion.replace(/^BCL_ERP_V/, '');
+  fs.writeFileSync(file, `${semver}\n`);
+}
+
 function main() {
-  const current = readVersion(VERSION_FILES[0]);
-  // Prefer laravel-app/VERSION (pre-commit source of truth); else bump locally.
-  const next = readLaravelVersion() || bumpVersionString(current);
+  const current = readLaravelVersion() || readVersion(VERSION_FILES[0]);
+  const next = bumpVersionString(current);
+  writeLaravelVersion(next);
 
   for (const filePath of VERSION_FILES) {
     replaceVersionInFile(filePath, next);

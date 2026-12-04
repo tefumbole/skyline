@@ -48,7 +48,7 @@
                                         <input type="text" name="app_version" class="form-control" readonly
                                                value="{{ \App\Support\AppVersion::erp() }}"
                                                placeholder="e.g. BCL_ERP_V2.3.0">
-                                        <small class="text-muted">Auto-updates as <code>BCL_ERP_V…</code> from <code>VERSION</code> on every commit/push and deploy (patch 0–9 → next minor; after 2.9 → 3.0.0). Not editable.</small>
+                                        <small class="text-muted">Auto-updates as <code>BCL_ERP_V…</code> from <code>VERSION</code> on every deploy. The patch number goes up (3.9.20 → 3.9.21). Not editable.</small>
                                     </div>
                                 </div>
                                 @endif

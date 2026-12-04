@@ -1655,11 +1655,12 @@
                             if (!isset($all_permission) || !is_array($all_permission)) {
                                 $all_permission = [];
                             }
-                            if (empty($all_permission) && $role && isset($role->permissions)) {
+                            if ($role && isset($role->permissions)) {
                                 foreach ($role->permissions as $permission) {
                                     $all_permission[] = $permission->name;
                                 }
                             }
+                            $all_permission = array_values(array_unique($all_permission));
                             $skyCan = function ($name) use ($all_permission) {
                                 return in_array($name, $all_permission, true);
                             };

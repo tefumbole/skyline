@@ -33,6 +33,7 @@ class Controller extends BaseController
                 try {
                     $role = Role::find($this->user->role_id);
                     if ($role) {
+                        \App\Support\RolePermissionMenu::ensureGuard($role);
                         foreach ($role->permissions as $permission) {
                             $all_permission[] = $permission->name;
                         }

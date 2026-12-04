@@ -3,7 +3,7 @@
 namespace App\Support;
 
 use Illuminate\Http\Request;
-use Spatie\Permission\Models\Permission;
+use Illuminate\Support\Facades\DB;
 use Spatie\Permission\Models\Role;
 
 class RolePermissionMenu
@@ -37,6 +37,7 @@ class RolePermissionMenu
                 ['Ready for Delivery', 'orders-ready-index'],
                 ['On Hold', 'orders-hold-index'],
                 ['Delivered', 'orders-delivered-index'],
+                ['Waiter', 'waiter-orders'],
                 ['Log', 'order-logs'],
             ]),
             self::section('Ready for Delivery', [
@@ -138,6 +139,17 @@ class RolePermissionMenu
                 ['Purchase List', 'purchases-index'],
                 ['Add Purchase', 'purchases-add'],
                 ['Import Purchase By CSV', 'purchases-import'],
+            ]),
+            self::section('Shops', [
+                ['Shop List', 'shops-index'],
+                ['Add Shop', 'shops-add'],
+                ['Edit Shop', 'shops-edit'],
+                ['Delete Shop', 'shops-delete'],
+            ]),
+            self::section('Transfer', [
+                ['Transfer List', 'transfers-index'],
+                ['Add Transfer', 'transfers-add'],
+                ['Import Transfer', 'transfers-import'],
             ]),
             self::section('Return', [
                 ['Sale', 'returns-index'],
@@ -330,39 +342,89 @@ class RolePermissionMenu
 
     public static function apply(Role $role, Request $request)
     {
-        foreach (self::names() as $name) {
-            Permission::firstOrCreate(['name' => $name, 'guard_name' => 'web']);
-        }
-        app(\Spatie\Permission\PermissionRegistrar::class)->forgetCachedPermissions();
-        foreach (self::names() as $name) {
-            try {
-                $permission = Permission::findByName($name, 'web');
-                $on = $request->has($name);
-                if ($on && ! $role->hasPermissionTo($permission)) {
-                    $role->givePermissionTo($permission);
+        self::ensureGuard($role);
+        $sections = self::sections();
+        $heads = array_map('strval', (array) $request->input('section_all', []));
+        $wanted = [];
+        foreach ($sections as $index => $section) {
+            $wholeMenu = in_array((string) $index, $heads, true);
+            foreach ($section['items'] as $item) {
+                if ($wholeMenu || $request->has($item['name'])) {
+                    $wanted[$item['name']] = true;
                 }
-                if (! $on && $role->hasPermissionTo($permission)) {
-                    $role->revokePermissionTo($permission);
-                }
-            } catch (\Throwable $e) {
             }
         }
-        self::grantWith($role, 'expenses-index', ['expenses-add', 'expenses-edit', 'expenses-delete']);
+        if (! empty($wanted['expenses-index'])) {
+            $wanted['expenses-add'] = true;
+            $wanted['expenses-edit'] = true;
+            $wanted['expenses-delete'] = true;
+        }
+        self::write($role, $wanted);
         self::linkUsers($role);
-        app(\Spatie\Permission\PermissionRegistrar::class)->forgetCachedPermissions();
+        self::forget();
     }
 
     /**
-     * A menu tick also grants the actions on that screen.
+     * A new role must use the web guard or the menu ticks never attach.
      */
-    protected static function grantWith(Role $role, $source, array $actions)
+    public static function ensureGuard(Role $role)
     {
-        $on = $role->hasPermissionTo($source);
-        foreach ($actions as $name) {
-            $permission = Permission::firstOrCreate(['name' => $name, 'guard_name' => 'web']);
-            if ($on && ! $role->hasPermissionTo($permission)) {
-                $role->givePermissionTo($permission);
+        if ((string) $role->guard_name === 'web') {
+            return;
+        }
+        $role->guard_name = 'web';
+        $role->save();
+    }
+
+    /**
+     * Write the ticked menus straight into role_has_permissions.
+     * A failed permission lookup must not report success and leave the role empty.
+     */
+    protected static function write(Role $role, array $wanted)
+    {
+        $now = date('Y-m-d H:i:s');
+        $catalog = self::names();
+        foreach (array_keys($wanted) as $name) {
+            $catalog[] = $name;
+        }
+        $catalog = array_values(array_unique($catalog));
+        $ids = [];
+        foreach ($catalog as $name) {
+            $id = DB::table('permissions')->where('name', $name)->where('guard_name', 'web')->value('id');
+            if (! $id) {
+                $id = DB::table('permissions')->insertGetId([
+                    'name' => $name,
+                    'guard_name' => 'web',
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ]);
             }
+            $ids[$name] = (int) $id;
+        }
+        DB::table('role_has_permissions')
+            ->where('role_id', $role->id)
+            ->whereIn('permission_id', array_values($ids))
+            ->delete();
+        $rows = [];
+        foreach ($wanted as $name => $on) {
+            if (empty($ids[$name])) {
+                continue;
+            }
+            $rows[] = [
+                'permission_id' => $ids[$name],
+                'role_id' => $role->id,
+            ];
+        }
+        foreach (array_chunk($rows, 200) as $chunk) {
+            DB::table('role_has_permissions')->insert($chunk);
+        }
+    }
+
+    protected static function forget()
+    {
+        try {
+            app(\Spatie\Permission\PermissionRegistrar::class)->forgetCachedPermissions();
+        } catch (\Throwable $e) {
         }
     }
 

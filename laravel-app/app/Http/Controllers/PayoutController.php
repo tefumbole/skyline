@@ -1540,11 +1540,9 @@ class PayoutController extends Controller
     protected function fillMomoNames($lines)
     {
         $lookup = app(MobileMoneyHolderService::class);
-        $service = app(CampayPayoutService::class);
         @set_time_limit(90);
         $checked = 0;
         foreach ($lines as $line) {
-            $line->network = $service->operatorName($line->phone);
             if ((int) $line->momo_checked === 1 || $checked >= 25) {
                 continue;
             }

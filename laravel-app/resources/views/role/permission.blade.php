@@ -44,7 +44,7 @@
         <article class="perm-card" id="perm-{{ $index }}">
             <div class="perm-head">
                 <label>
-                    <input type="checkbox" class="section-toggle" data-section="perm-{{ $index }}">
+                    <input type="checkbox" class="section-toggle" name="section_all[]" value="{{ $index }}" data-section="perm-{{ $index }}">
                     {{ $section['title'] }}
                 </label>
             </div>

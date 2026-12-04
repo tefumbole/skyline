@@ -50,6 +50,10 @@ class OrderController extends Controller
         if (Auth::user()->role_id == 12) {
             $vendor_id =  Auth::user()->id;
         }
+        if (! \Illuminate\Support\Facades\Schema::hasTable('payment_requests')) {
+            $data = collect();
+            return view('payment.index', compact('data'));
+        }
         if ($vendor_id == null) {
             $data = PaymentRequest::orderByDesc('id')->get();
         } else {
@@ -60,6 +64,10 @@ class OrderController extends Controller
 
     public function paymentListShop($id) {
         $vendor_id = $id;
+        if (! \Illuminate\Support\Facades\Schema::hasTable('payment_requests')) {
+            $data = collect();
+            return view('payment.index', compact('data'));
+        }
         $data = PaymentRequest::where('vendor_id', $vendor_id)->orderByDesc('id')->get();
         return view('payment.index', compact('data'));
     }
@@ -88,6 +96,9 @@ class OrderController extends Controller
         $total = $data->grand_total;
         if($commission) {
             $total = $data->grand_total - $commission;
+        }
+        if (! \Illuminate\Support\Facades\Schema::hasTable('payment_requests')) {
+            return back()->with('not_permitted', 'Payment requests are not set up yet.');
         }
         $payment = PaymentRequest::create([
             'vendor_id' => $data->vendor_id,

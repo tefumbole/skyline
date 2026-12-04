@@ -48,7 +48,9 @@ class RoleController extends Controller
             ],
         ]);
 
-        $data = $request->all();
+        $data = $request->only(['name', 'description']);
+        $data['is_active'] = 1;
+        $data['guard_name'] = 'web';
         Roles::create($data);
         return redirect('role')->with('message', 'Data inserted successfully');
     }
@@ -91,12 +93,12 @@ class RoleController extends Controller
             return redirect('role')->with('not_permitted', 'That role was not found.');
         }
         $all_permission = ['dummy text'];
-        try {
-            $permissions = Role::findByName($lims_role_data->name, 'web')->permissions;
-            foreach ($permissions as $permission) {
+        $role = Role::find($lims_role_data->id);
+        if ($role) {
+            \App\Support\RolePermissionMenu::ensureGuard($role);
+            foreach ($role->permissions as $permission) {
                 $all_permission[] = $permission->name;
             }
-        } catch (\Throwable $e) {
         }
         return view('role.permission', compact('lims_role_data', 'all_permission'));
     }

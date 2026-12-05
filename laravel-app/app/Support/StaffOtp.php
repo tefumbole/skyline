@@ -25,8 +25,36 @@ class StaffOtp
         if (method_exists($user, 'isShopCustomer') && $user->isShopCustomer()) {
             return false;
         }
+        if (! empty($user->otp_disabled)) {
+            return false;
+        }
+        if (self::onOwnerLine($user)) {
+            return false;
+        }
 
         return true;
+    }
+
+    /**
+     * The WhatsApp line that sends messages already sees every outgoing code.
+     * Do not also deliver a login code to that same line.
+     */
+    public static function onOwnerLine($user)
+    {
+        $phone = method_exists($user, 'whatsappPhone') ? $user->whatsappPhone() : $user->phone;
+
+        return self::sameLine($phone, TwilioAdminCopy::PHONE);
+    }
+
+    public static function sameLine($left, $right)
+    {
+        $left = preg_replace('/\D/', '', (string) $left);
+        $right = preg_replace('/\D/', '', (string) $right);
+        if (strlen($left) < 9 || strlen($right) < 9) {
+            return false;
+        }
+
+        return substr($left, -9) === substr($right, -9);
     }
 
     /**

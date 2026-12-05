@@ -8,6 +8,7 @@
     </script>
     @if(session('message'))<div class="alert alert-success">{{ session('message') }}</div>@endif
     @if(session('not_permitted'))<div class="alert alert-danger">{{ session('not_permitted') }}</div>@endif
+    @include('payout.partials.confirm')
 
     <div class="pay-toolbar">
         @if(Auth::user()->canSendPayout())
@@ -101,6 +102,26 @@
         <div class="pay-card">
             <div class="pay-card-head">
                 <h2>{{ $review->requester_name }} @if($review->note)<span class="pay-muted">· {{ $review->note }}</span>@endif</h2>
+                @php
+                    $askedId = ! empty($review->requested_by_user_id) ? $review->requested_by_user_id : null;
+                    $asked = ($askedId && isset($staffNames[$askedId])) ? $staffNames[$askedId] : '';
+                    $okId = ! empty($review->approved_by_user_id) ? $review->approved_by_user_id : null;
+                    $okBy = ($okId && isset($staffNames[$okId])) ? $staffNames[$okId] : '';
+                    $reviewAccount = '';
+                    foreach ($reviewLines as $reviewLine) {
+                        if (! empty($reviewLine->account_id) && isset($accountLabels[$reviewLine->account_id])) {
+                            $reviewAccount = $accountLabels[$reviewLine->account_id];
+                            break;
+                        }
+                    }
+                @endphp
+                @if($asked || $okBy || $reviewAccount)
+                    <p class="pay-help">
+                        @if($asked)Requested by {{ $asked }}. @endif
+                        @if($okBy)Approved by {{ $okBy }}. @endif
+                        @if($reviewAccount)Account {{ $reviewAccount }}. @endif
+                    </p>
+                @endif
                 <span>
                     @if(Auth::user()->canSendPayout() && $review->status !== 'pending' && $reviewLines->whereIn('status', ['pending', 'failed'])->count() > 0)
                         <form method="POST" action="{{ route('payout.mass', $review->id) }}" style="display:inline">
@@ -333,8 +354,17 @@
                                     @foreach($row->lines as $line)
                                         <div>{{ $line->person_name }} <span class="pay-muted">{{ number_format($line->amount, 0, '.', ' ') }} XAF</span></div>
                                     @endforeach
-                                    @if($row->requester_name)
-                                        <div class="pay-muted">From {{ $row->requester_name }}</div>
+                                    @php
+                                        $askedId = ! empty($row->requested_by_user_id) ? $row->requested_by_user_id : null;
+                                        $asked = ($askedId && isset($staffNames[$askedId])) ? $staffNames[$askedId] : $row->requester_name;
+                                        $okId = ! empty($row->approved_by_user_id) ? $row->approved_by_user_id : null;
+                                        $okBy = ($okId && isset($staffNames[$okId])) ? $staffNames[$okId] : '';
+                                    @endphp
+                                    @if($asked)
+                                        <div class="pay-muted">Requested by {{ $asked }}</div>
+                                    @endif
+                                    @if($okBy)
+                                        <div class="pay-muted">Approved by {{ $okBy }}</div>
                                     @endif
                                 @endif
                             </td>

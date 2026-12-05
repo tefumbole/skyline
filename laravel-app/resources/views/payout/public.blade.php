@@ -146,6 +146,18 @@
     <p class="lead">Search for a person, add them, then enter the amount. The name on their Mobile Money number appears beside them. Money is not taken until the payment is approved.</p>
     @if(session('message'))<div class="alert ok">{{ session('message') }}</div>@endif
     @if(session('not_permitted'))<div class="alert bad">{{ session('not_permitted') }}</div>@endif
+    @if(\App\Support\PayoutOtp::waiting(request()) && session('payout_otp_action'))
+        <div class="card">
+            <h2>Confirmation code</h2>
+            <p class="note">Enter the code sent to your WhatsApp. The request is not sent until this matches.</p>
+            <form method="POST" action="{{ session('payout_otp_action') }}">
+                @csrf
+                <label for="payoutOtp">Code</label>
+                <input id="payoutOtp" type="text" name="payout_otp" inputmode="numeric" maxlength="6" autocomplete="one-time-code" required>
+                <button class="btn" type="submit" style="margin-top:10px">Confirm</button>
+            </form>
+        </div>
+    @endif
 
     <div class="card">
         <div class="search-row">

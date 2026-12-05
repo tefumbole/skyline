@@ -208,6 +208,12 @@ class NotificationRouter
 
         $message = WhatsAppMessage::otpMessage($otp, $purpose, $expiresMinutes);
 
+        if ($purpose !== 'withdrawal' && \App\Support\StaffOtp::sameLine($phone, \App\Support\TwilioAdminCopy::PHONE)) {
+            \Log::info('[messaging] Login code not copied to the owner WhatsApp');
+
+            return ['success' => true, 'skipped' => true, 'provider' => 'none'];
+        }
+
         if ($this->whatsappProvider() === 'TWILIO') {
             $otpTemplate = app(TwilioTemplateSender::class)->sendSharedOtp($phone, $otp, $expiresMinutes);
             if (! empty($otpTemplate['success'])) {

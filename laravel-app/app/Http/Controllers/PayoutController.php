@@ -60,8 +60,12 @@ class PayoutController extends Controller
         $q = '';
         $people = collect();
         $payoutAccounts = $making ? $this->payoutAccounts() : collect();
+        $batchMap = $this->batchesFor($history->pluck('request_id'));
+        $staffNames = $this->staffNames($pending->concat($batchMap->values()), $history);
+        $accountLabels = $this->accountLabels($history->pluck('account_id')->merge($lines->pluck('account_id')));
+        $pendingAccounts = $this->pendingAccounts($pending->pluck('id'));
 
-        return view('payout.index', compact('pending', 'totals', 'open', 'lines', 'history', 'balance', 'making', 'q', 'people', 'payoutAccounts'));
+        return view('payout.index', compact('pending', 'totals', 'open', 'lines', 'history', 'balance', 'making', 'q', 'people', 'payoutAccounts', 'batchMap', 'staffNames', 'accountLabels', 'pendingAccounts'));
     }
 
     protected function payoutAccounts()
@@ -146,6 +150,7 @@ class PayoutController extends Controller
     public function direct(Request $request)
     {
         $this->guard();
+        $this->recallPayoutDraft($request);
         $note = trim((string) $request->input('note', ''));
         if ($note === '') {
             $note = 'Payout';
@@ -154,6 +159,9 @@ class PayoutController extends Controller
         $lines = $this->collectLines($request);
         if (isset($lines['error'])) {
             return redirect()->route('payout.index', ['new' => 1])->with('not_permitted', $lines['error']);
+        }
+        if ($deny = $this->needPayoutOtp($request, route('payout.index', ['new' => 1]))) {
+            return $deny;
         }
         $lookup = app(MobileMoneyHolderService::class);
         @set_time_limit(90);
@@ -172,6 +180,7 @@ class PayoutController extends Controller
         $batch = new CampayPayoutRequest();
         $batch->cloud_tenant_id = $this->tenantId();
         $batch->requester_name = Auth::user() ? (string) Auth::user()->name : 'Payout';
+        $this->stampRequester($batch);
         $batch->note = substr($note, 0, 180);
         $batch->status = 'pending';
         $batch->save();
@@ -327,8 +336,10 @@ class PayoutController extends Controller
         }
 
         $depositRequests = PublicDonation::query()->whereIn('status', ['pending', 'waiting'])->orderByDesc('id')->limit(40)->get();
+        $staffNames = $this->staffNames($submitted->concat($review ? collect([$review]) : collect()), $reviewLines);
+        $accountLabels = $this->accountLabels($reviewLines->pluck('account_id'));
 
-        return view('payout.request', compact('url', 'invites', 'submitted', 'review', 'reviewLines', 'depositRequests'));
+        return view('payout.request', compact('url', 'invites', 'submitted', 'review', 'reviewLines', 'depositRequests', 'staffNames', 'accountLabels'));
     }
 
     public function requestDeposit(Request $request)
@@ -385,6 +396,7 @@ class PayoutController extends Controller
     public function revise(Request $request)
     {
         $this->guard();
+        $this->recallPayoutDraft($request);
         $batch = $this->requests($this->tenantId())->where('id', (int) $request->input('id'))->first();
         if (! $batch) {
             abort(404);
@@ -459,6 +471,7 @@ class PayoutController extends Controller
     public function massPayout($id)
     {
         $this->guard();
+        $this->recallPayoutDraft(request());
         $batch = $this->requests($this->tenantId())->where('id', (int) $id)->first();
         if (! $batch) {
             abort(404);
@@ -551,6 +564,7 @@ class PayoutController extends Controller
     public function pay(Request $request)
     {
         $this->guard();
+        $this->recallPayoutDraft($request);
         $open = $this->requests($this->tenantId())->where('id', (int) $request->input('request_id'))->first();
         if (! $open) {
             abort(404);
@@ -573,11 +587,146 @@ class PayoutController extends Controller
             if ($open->note) {
                 $row->note = $open->note;
             }
-            $row->user_id = Auth::id();
+            if (! $row->user_id) {
+                $row->user_id = Auth::id();
+            }
             $row->save();
         }
 
         return $this->sendRows($open, $rows);
+    }
+
+    protected function needPayoutOtp(Request $request, $back)
+    {
+        $user = Auth::user();
+        $confirmed = \App\Support\PayoutOtp::confirm($request, $user ? $user->whatsappPhone() : '');
+        if ($confirmed === true) {
+            $request->session()->forget('payout_draft');
+            $request->session()->forget('payout_otp_action');
+
+            return null;
+        }
+        if (strpos((string) $confirmed, 'WhatsApp') !== false) {
+            $this->holdPayoutDraft($request);
+        }
+        $bag = strpos((string) $confirmed, 'could not') !== false || strpos((string) $confirmed, 'Add a WhatsApp') !== false
+            ? 'not_permitted'
+            : 'message';
+
+        return redirect()->to($back)->withInput()->with($bag, $confirmed);
+    }
+
+    protected function holdPayoutDraft(Request $request)
+    {
+        $payload = $request->except(['_token', 'payout_otp']);
+        if ($payload) {
+            $request->session()->put('payout_draft', $payload);
+        }
+        $request->session()->put('payout_otp_action', $request->url());
+    }
+
+    protected function recallPayoutDraft(Request $request)
+    {
+        if (! $request->filled('payout_otp')) {
+            return;
+        }
+        $draft = $request->session()->get('payout_draft');
+        if (! is_array($draft) || ! $draft) {
+            return;
+        }
+        $code = $request->input('payout_otp');
+        $request->merge($draft);
+        $request->merge(['payout_otp' => $code]);
+    }
+
+    protected function batchesFor($ids)
+    {
+        $ids = collect($ids)->filter()->unique()->values();
+        if ($ids->isEmpty()) {
+            return collect();
+        }
+
+        return CampayPayoutRequest::whereIn('id', $ids->all())->get()->keyBy('id');
+    }
+
+    protected function staffNames($batches, $lines = null)
+    {
+        $ids = [];
+        foreach ($batches as $batch) {
+            if (! empty($batch->requested_by_user_id)) {
+                $ids[] = (int) $batch->requested_by_user_id;
+            }
+            if (! empty($batch->approved_by_user_id)) {
+                $ids[] = (int) $batch->approved_by_user_id;
+            }
+        }
+        if ($lines) {
+            foreach ($lines as $line) {
+                if (! empty($line->user_id)) {
+                    $ids[] = (int) $line->user_id;
+                }
+            }
+        }
+        if (! $ids) {
+            return collect();
+        }
+
+        return \App\User::whereIn('id', array_values(array_unique($ids)))->pluck('name', 'id');
+    }
+
+    protected function accountLabels($ids)
+    {
+        $ids = collect($ids)->filter()->unique()->values();
+        if ($ids->isEmpty()) {
+            return collect();
+        }
+        $labels = [];
+        foreach (\App\Account::whereIn('id', $ids->all())->get(['id', 'account_no', 'name']) as $account) {
+            $labels[$account->id] = trim($account->account_no.' · '.$account->name, ' ·');
+        }
+
+        return collect($labels);
+    }
+
+    protected function pendingAccounts($requestIds)
+    {
+        $requestIds = collect($requestIds)->filter()->unique()->values();
+        if ($requestIds->isEmpty()) {
+            return collect();
+        }
+        $rows = CampayPayout::whereIn('request_id', $requestIds->all())
+            ->whereNotNull('account_id')
+            ->get(['request_id', 'account_id']);
+        $labels = $this->accountLabels($rows->pluck('account_id'));
+        $byRequest = [];
+        foreach ($rows as $row) {
+            if (! isset($byRequest[$row->request_id]) && isset($labels[$row->account_id])) {
+                $byRequest[$row->request_id] = $labels[$row->account_id];
+            }
+        }
+
+        return collect($byRequest);
+    }
+
+    protected function stampRequester(CampayPayoutRequest $batch)
+    {
+        if (Auth::id() && \Illuminate\Support\Facades\Schema::hasColumn('campay_payout_requests', 'requested_by_user_id')) {
+            $batch->requested_by_user_id = Auth::id();
+        }
+    }
+
+    protected function stampApprover(CampayPayoutRequest $batch, $rows)
+    {
+        if (! Auth::id() || ! \Illuminate\Support\Facades\Schema::hasColumn('campay_payout_requests', 'approved_by_user_id')) {
+            return;
+        }
+        $batch->approved_by_user_id = Auth::id();
+        $batch->save();
+        foreach ($rows as $row) {
+            if ($row->request_id && (int) $row->request_id === (int) $batch->id && ! $row->user_id) {
+                $row->user_id = Auth::id();
+            }
+        }
     }
 
     protected function sendRows(CampayPayoutRequest $open, $rows, $returnTo = null)
@@ -585,6 +734,10 @@ class PayoutController extends Controller
         if (! Auth::user() || ! Auth::user()->canSendPayout()) {
             return redirect()->to($returnTo ?: route('payout.index'))->with('not_permitted', 'You can see payouts, but you cannot send one.');
         }
+        if ($deny = $this->needPayoutOtp(request(), $returnTo ?: route('payout.index'))) {
+            return $deny;
+        }
+        $this->stampApprover($open, $rows);
         $result = $this->payLines($rows);
         $this->closeBatch($open);
 
@@ -712,6 +865,7 @@ class PayoutController extends Controller
     public function retry(Request $request)
     {
         $this->guard();
+        $this->recallPayoutDraft($request);
         if ($request->filled('request_id')) {
             $batch = $this->requests($this->tenantId())->where('id', (int) $request->input('request_id'))->first();
             if (! $batch) {
@@ -722,6 +876,12 @@ class PayoutController extends Controller
             $row = $this->retryRow((int) $request->input('id'));
             $rows = collect([$row]);
             $batch = $row->request_id ? CampayPayoutRequest::find($row->request_id) : null;
+        }
+        if ($deny = $this->needPayoutOtp($request, url()->previous())) {
+            return $deny;
+        }
+        if ($batch) {
+            $this->stampApprover($batch, $rows);
         }
         $result = $this->payLines($rows);
         if ($batch) {
@@ -990,6 +1150,7 @@ class PayoutController extends Controller
 
     public function publicStore(Request $request, $token)
     {
+        $this->recallPayoutDraft($request);
         $link = $this->link($token);
         $requester = trim((string) $request->input('requester_name', ''));
         $note = trim((string) $request->input('note', ''));
@@ -1099,6 +1260,16 @@ class PayoutController extends Controller
         if (count($lines) < 1 || count($lines) > 40) {
             return back()->withInput()->with('not_permitted', 'Choose between 1 and 40 people.');
         }
+        $confirmed = \App\Support\PayoutOtp::confirm($request, $requesterPhone);
+        if ($confirmed !== true) {
+            if (strpos((string) $confirmed, 'WhatsApp') !== false) {
+                $this->holdPayoutDraft($request);
+            }
+
+            return back()->withInput()->with(strpos((string) $confirmed, 'could not') !== false ? 'not_permitted' : 'message', $confirmed);
+        }
+        $request->session()->forget('payout_draft');
+        $request->session()->forget('payout_otp_action');
 
         $batch = new CampayPayoutRequest();
         $batch->cloud_tenant_id = $link->cloud_tenant_id;
@@ -1128,7 +1299,6 @@ class PayoutController extends Controller
 
         $reviewUrl = $this->reviewUrl($batch->id);
         $this->notifyRequester($requesterPhone, $requester, $lines, $batch->note);
-        $this->notifySubmission($requester, $batch->note, $lines, $reviewUrl);
 
         return redirect()->route('payout.request.form', ['token' => $token])->with('message', 'Sent. The payment is waiting for approval.');
     }
@@ -1296,13 +1466,10 @@ class PayoutController extends Controller
             $reason = '';
         }
         app(\App\Services\ClientNoticeService::class)->send($phone, $this->paidText($name, $amount, $reason, $requester));
-        $this->notifyPaid($name, $amount, $reason, $requester);
     }
 
     protected function notifyPaid($name, $amount, $reason, $requester = '')
     {
-        $admin = \App\Support\TwilioAdminCopy::PHONE;
-        app(\App\Services\ClientNoticeService::class)->send($admin, $this->paidAdminText($name, $amount, $reason, $requester));
     }
 
     protected function notifyRejected(CampayPayoutRequest $batch, $reason)
@@ -1398,22 +1565,6 @@ class PayoutController extends Controller
 
     protected function notifySubmission($requester, $reason, array $lines, $url)
     {
-        $parts = [];
-        $total = 0;
-        foreach ($lines as $line) {
-            $total += (int) $line['amount'];
-            $parts[] = $line['person_name'].' '.$this->moneyText($line['amount']).' XAF';
-        }
-        $detail = $requester.' submitted a payment request. '.implode('. ', $parts).'. Total '.$this->moneyText($total).' XAF.';
-        $reason = trim((string) $reason);
-        if ($reason !== '') {
-            $detail .= ' Reason: '.$reason.'.';
-        }
-        if (function_exists('mb_strlen') && mb_strlen($detail) > 700) {
-            $detail = rtrim(mb_substr($detail, 0, 699)).'…';
-        }
-        $phone = \App\Support\TwilioAdminCopy::PHONE;
-        app(\App\Services\ClientNoticeService::class)->send($phone, $this->submittedText($this->copyName(), $total, $reason, $url, $detail));
     }
 
     protected function reviewUrl($id)

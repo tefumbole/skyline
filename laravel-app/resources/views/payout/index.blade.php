@@ -20,6 +20,7 @@
     </script>
     @if(session('message'))<div class="alert alert-success">{{ session('message') }}</div>@endif
     @if(session('not_permitted'))<div class="alert alert-danger">{{ session('not_permitted') }}</div>@endif
+    @include('payout.partials.confirm')
 
     <div class="pay-toolbar">
         @if(Auth::user()->canSendPayout())
@@ -93,7 +94,7 @@
                 <thead>
                     <tr>
                         <th style="width:36px">@if($pending->count())<input type="checkbox" id="pendingAll" form="pendingDeleteForm" title="Select all">@endif</th>
-                        <th>When</th><th>From</th><th>Note</th><th>People</th><th>Total</th><th></th>
+                        <th>When</th><th>From</th><th>Account</th><th>Note</th><th>People</th><th>Total</th><th></th>
                     </tr>
                 </thead>
                 <tbody>
@@ -102,7 +103,17 @@
                         <tr>
                             <td><input type="checkbox" class="pending-row" form="pendingDeleteForm" name="ids[]" value="{{ $row->id }}"></td>
                             <td>{{ $row->created_at ? $row->created_at->format('M j H:i') : '' }}</td>
-                            <td>{{ $row->requester_name }}</td>
+                            <td>
+                                @php
+                                    $askedId = ! empty($row->requested_by_user_id) ? $row->requested_by_user_id : null;
+                                    $asked = ($askedId && isset($staffNames[$askedId])) ? $staffNames[$askedId] : $row->requester_name;
+                                    $okId = ! empty($row->approved_by_user_id) ? $row->approved_by_user_id : null;
+                                    $okBy = ($okId && isset($staffNames[$okId])) ? $staffNames[$okId] : '';
+                                @endphp
+                                {{ $asked }}
+                                @if($okBy)<div class="pay-muted">Approved by {{ $okBy }}</div>@endif
+                            </td>
+                            <td>{{ isset($pendingAccounts[$row->id]) ? $pendingAccounts[$row->id] : '' }}</td>
                             <td>{{ $row->note }}</td>
                             <td>{{ $sum ? $sum->people : 0 }}</td>
                             <td>{{ number_format($sum ? $sum->total : 0, 0, '.', ' ') }} XAF</td>
@@ -130,7 +141,7 @@
                             </td>
                         </tr>
                     @empty
-                        <tr><td colspan="7" class="pay-muted">No payment requests are waiting.</td></tr>
+                        <tr><td colspan="8" class="pay-muted">No payment requests are waiting.</td></tr>
                     @endforelse
                 </tbody>
             </table>
@@ -150,7 +161,7 @@
                 <thead>
                     <tr>
                         <th style="width:36px">@if($history->count())<input type="checkbox" id="failedAll" form="failedDeleteForm" title="Select all">@endif</th>
-                        <th>When</th><th>Person</th><th>Number</th><th>Name on MoMo</th><th>Amount</th><th>Status</th>
+                        <th>When</th><th>Person</th><th>By</th><th>Account</th><th>Number</th><th>Name on MoMo</th><th>Amount</th><th>Status</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -166,6 +177,18 @@
                             <td>@if($row->status === 'failed')<input type="checkbox" class="failed-row" form="failedDeleteForm" name="ids[]" value="{{ $row->id }}">@endif</td>
                             <td>{{ $row->created_at ? $row->created_at->format('M j H:i') : '' }}</td>
                             <td>{{ $row->person_name }}</td>
+                            <td>
+                                @php
+                                    $batch = ($row->request_id && isset($batchMap[$row->request_id])) ? $batchMap[$row->request_id] : null;
+                                    $askedId = ($batch && ! empty($batch->requested_by_user_id)) ? $batch->requested_by_user_id : $row->user_id;
+                                    $asked = ($askedId && isset($staffNames[$askedId])) ? $staffNames[$askedId] : ($batch ? $batch->requester_name : '');
+                                    $okId = ($batch && ! empty($batch->approved_by_user_id)) ? $batch->approved_by_user_id : null;
+                                    $okBy = ($okId && isset($staffNames[$okId])) ? $staffNames[$okId] : '';
+                                @endphp
+                                @if($asked)<div>Requested by {{ $asked }}</div>@endif
+                                @if($okBy)<div class="pay-muted">Approved by {{ $okBy }}</div>@endif
+                            </td>
+                            <td>{{ (! empty($row->account_id) && isset($accountLabels[$row->account_id])) ? $accountLabels[$row->account_id] : '' }}</td>
                             <td>{{ $row->phone }}</td>
                             <td>{{ $row->momo_name }}</td>
                             <td style="color:#9b1c1c;font-weight:750">{{ number_format($row->amount, 0, '.', ' ') }} XAF</td>
@@ -191,7 +214,7 @@
                             </td>
                         </tr>
                     @empty
-                        <tr><td colspan="7" class="pay-muted">No withdrawals yet.</td></tr>
+                        <tr><td colspan="9" class="pay-muted">No withdrawals yet.</td></tr>
                     @endforelse
                 </tbody>
             </table>

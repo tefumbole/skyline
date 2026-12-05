@@ -138,6 +138,8 @@ class RolePermissionMenu
             self::section('Purchase', [
                 ['Purchase List', 'purchases-index'],
                 ['Add Purchase', 'purchases-add'],
+                ['Edit Purchase', 'purchases-edit'],
+                ['Delete Purchase', 'purchases-delete'],
                 ['Import Purchase By CSV', 'purchases-import'],
             ]),
             self::section('Shops', [
@@ -354,13 +356,113 @@ class RolePermissionMenu
                 }
             }
         }
-        if (! empty($wanted['expenses-index'])) {
-            $wanted['expenses-add'] = true;
-            $wanted['expenses-edit'] = true;
-            $wanted['expenses-delete'] = true;
-        }
+        $wanted = self::expand($wanted);
         self::write($role, $wanted);
         self::linkUsers($role);
+        self::forget();
+    }
+
+    /**
+     * Opening a list also allows add, edit, delete, and the import that adds rows.
+     * The list permission is the gate. A narrower item, such as POS, does not open the rest.
+     */
+    public static function actionGrants()
+    {
+        return [
+            'purchases-index' => ['purchases-add', 'purchases-edit', 'purchases-delete', 'purchases-import'],
+            'sales-index' => ['sales-add', 'sales-edit', 'sales-delete', 'sales-import'],
+            'products-index' => ['products-add', 'products-edit', 'products-delete'],
+            'expenses-index' => ['expenses-add', 'expenses-edit', 'expenses-delete'],
+            'quotes-index' => ['quotes-add', 'quotes-edit', 'quotes-delete'],
+            'transfers-index' => ['transfers-add', 'transfers-edit', 'transfers-delete', 'transfers-import'],
+            'returns-index' => ['returns-add', 'returns-edit', 'returns-delete'],
+            'purchase-return-index' => ['purchase-return-add', 'purchase-return-edit', 'purchase-return-delete'],
+            'orders-index' => ['orders-add', 'orders-edit', 'orders-delete'],
+            'shops-index' => ['shops-add', 'shops-edit', 'shops-delete'],
+            'donations-index' => ['donations-add', 'donations-edit', 'donations-delete'],
+            'services-index' => ['services-add', 'services-edit', 'services-delete'],
+            'payments-index' => ['payments-add', 'payments-edit', 'payments-delete'],
+            'employees-index' => ['employees-add', 'employees-edit', 'employees-delete'],
+            'users-index' => ['users-add', 'users-edit', 'users-delete'],
+            'customers-index' => ['customers-add', 'customers-edit', 'customers-delete'],
+            'billers-index' => ['billers-add', 'billers-edit', 'billers-delete'],
+            'suppliers-index' => ['suppliers-add', 'suppliers-edit', 'suppliers-delete'],
+            'asset-index' => ['asset-add', 'asset-edit', 'asset-delete'],
+            'donor-index' => ['donor-add', 'donor-edit', 'donor-delete'],
+            'station-index' => ['station-add', 'station-edit', 'station-delete'],
+            'region-index' => ['region-add', 'region-edit', 'region-delete'],
+            'asset-type-index' => ['asset-type-add', 'asset-type-edit', 'asset-type-delete'],
+            'activity-index' => ['activity-add', 'activity-edit', 'activity-delete'],
+            'asset-expense-index' => ['asset-expense-add', 'asset-expense-edit', 'asset-expense-delete'],
+            'announcement_index' => ['announcement_add', 'announcement_edit', 'announcement_delete'],
+            'booking_index' => ['booking_create', 'booking_edit', 'booking_delete'],
+            'letter_index' => ['letter_create', 'letter_edit', 'letter_delete'],
+        ];
+    }
+
+    public static function expand(array $wanted)
+    {
+        foreach (self::actionGrants() as $gate => $actions) {
+            if (empty($wanted[$gate])) {
+                continue;
+            }
+            foreach ($actions as $name) {
+                $wanted[$name] = true;
+            }
+        }
+
+        return $wanted;
+    }
+
+    /**
+     * Roles that already have a list receive the matching add, edit, and delete actions.
+     */
+    public static function grantHeldActions()
+    {
+        if (! \Illuminate\Support\Facades\Schema::hasTable('roles')
+            || ! \Illuminate\Support\Facades\Schema::hasTable('permissions')
+            || ! \Illuminate\Support\Facades\Schema::hasTable('role_has_permissions')) {
+            return;
+        }
+        $now = date('Y-m-d H:i:s');
+        $roles = DB::table('roles')->pluck('id');
+        foreach ($roles as $roleId) {
+            $held = DB::table('role_has_permissions')
+                ->join('permissions', 'permissions.id', '=', 'role_has_permissions.permission_id')
+                ->where('role_has_permissions.role_id', $roleId)
+                ->pluck('permissions.name')
+                ->all();
+            $wanted = [];
+            foreach ($held as $name) {
+                $wanted[$name] = true;
+            }
+            $expanded = self::expand($wanted);
+            foreach ($expanded as $name => $on) {
+                if (isset($wanted[$name])) {
+                    continue;
+                }
+                $permissionId = DB::table('permissions')->where('name', $name)->where('guard_name', 'web')->value('id');
+                if (! $permissionId) {
+                    $permissionId = DB::table('permissions')->insertGetId([
+                        'name' => $name,
+                        'guard_name' => 'web',
+                        'created_at' => $now,
+                        'updated_at' => $now,
+                    ]);
+                }
+                $exists = DB::table('role_has_permissions')
+                    ->where('role_id', $roleId)
+                    ->where('permission_id', $permissionId)
+                    ->exists();
+                if ($exists) {
+                    continue;
+                }
+                DB::table('role_has_permissions')->insert([
+                    'permission_id' => $permissionId,
+                    'role_id' => $roleId,
+                ]);
+            }
+        }
         self::forget();
     }
 

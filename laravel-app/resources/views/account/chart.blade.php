@@ -27,6 +27,7 @@
         <div class="coa-head">
             <h2>Chart of<br>Account</h2>
             <p>Debits {{ number_format($proof['debit'], 0) }} · Credits {{ number_format($proof['credit'], 0) }} XAF</p>
+            <a href="{{ route('accounts.index') }}" style="border-radius:999px;background:#e1b368;color:#0c1830;font-weight:800;font-size:12px;padding:6px 12px;white-space:nowrap;text-decoration:none">Add account</a>
         </div>
         <div class="table-responsive">
             <table>

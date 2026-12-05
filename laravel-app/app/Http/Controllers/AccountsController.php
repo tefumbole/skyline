@@ -22,13 +22,12 @@ class AccountsController extends Controller
 {
     public function index()
     {
-        $role = Role::find(Auth::user()->role_id);
-        if($role->hasPermissionTo('account-index')){
-            $lims_account_all = Account::orderBy('account_no')->get();
-            return view('account.index', compact('lims_account_all'));
-        }
-        else
+        if (! $this->canSeeChart()) {
             return redirect()->back()->with('not_permitted', 'Sorry! You are not allowed to access this module');
+        }
+        $lims_account_all = Account::orderBy('account_no')->get();
+
+        return view('account.index', compact('lims_account_all'));
     }
 
     public function chart()
@@ -96,6 +95,9 @@ class AccountsController extends Controller
 
     public function store(Request $request)
     {
+        if (! $this->canSeeChart()) {
+            return redirect()->back()->with('not_permitted', 'Sorry! You are not allowed to access this module');
+        }
         $this->validate($request, [
             'account_no' => [
                 'max:255',

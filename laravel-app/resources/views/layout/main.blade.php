@@ -2819,7 +2819,7 @@
                                     <li id="chart-of-account-menu"><a href="{{ route('accounts.chart') }}">Chart of Account</a></li>
                                     <li id="bank-menu"><a href="{{ route('banks.index') }}">Banks</a></li>
                                     <li id="bank-statements-menu"><a href="{{ route('banks.statements') }}">Statements</a></li>
-                                    @if($index_permission_active)
+                                    @if($index_permission_active || $showChart)
                                         <li id="account-list-menu"><a href="{{route('accounts.index')}}">{{trans('file.Account List')}}</a></li>
                                         <li><a id="add-account" href="">{{trans('file.Add Account')}}</a></li>
                                     @endif

@@ -25,19 +25,12 @@ class StaffOtp
         if (method_exists($user, 'isShopCustomer') && $user->isShopCustomer()) {
             return false;
         }
-        if (! empty($user->otp_disabled)) {
-            return false;
-        }
-        if (self::onOwnerLine($user)) {
-            return false;
-        }
-
         return true;
     }
 
     /**
-     * The WhatsApp line that sends messages already sees every outgoing code.
-     * Do not also deliver a login code to that same line.
+     * The hotel WhatsApp line. Login still sends a code to this number,
+     * the same as every other staff account.
      */
     public static function onOwnerLine($user)
     {

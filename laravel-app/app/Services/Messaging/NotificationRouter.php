@@ -208,12 +208,6 @@ class NotificationRouter
 
         $message = WhatsAppMessage::otpMessage($otp, $purpose, $expiresMinutes);
 
-        if ($purpose !== 'withdrawal' && \App\Support\StaffOtp::sameLine($phone, \App\Support\TwilioAdminCopy::PHONE)) {
-            \Log::info('[messaging] Login code not copied to the owner WhatsApp');
-
-            return ['success' => true, 'skipped' => true, 'provider' => 'none'];
-        }
-
         $digits = preg_replace('/\D/', '', (string) $phone);
         $tail = strlen($digits) >= 9 ? substr($digits, -9) : $digits;
         $limitKey = 'wa-otp-once:'.substr(sha1($tail.'|'.$purpose), 0, 20);

@@ -211,18 +211,26 @@ class NotificationRouter
         $digits = preg_replace('/\D/', '', (string) $phone);
         $tail = strlen($digits) >= 9 ? substr($digits, -9) : $digits;
         $limitKey = 'wa-otp-once:'.substr(sha1($tail.'|'.$purpose), 0, 20);
-        $limited = $purpose === 'withdrawal' || $purpose === 'payout';
-        if ($limited && $tail !== '' && ! \Illuminate\Support\Facades\Cache::add($limitKey, 1, now()->addMinutes(10))) {
-            return [
-                'success' => false,
-                'error' => 'A code was already sent. Wait 10 minutes before requesting another.',
-                'provider' => 'none',
-            ];
+        $hourKey = 'wa-otp-hour:'.substr(sha1($tail), 0, 20);
+        if ($tail !== '') {
+            $sentThisHour = (int) \Illuminate\Support\Facades\Cache::get($hourKey, 0);
+            $held = ! \Illuminate\Support\Facades\Cache::add($limitKey, 1, now()->addMinutes(10));
+            if ($sentThisHour >= 3 || $held) {
+                return [
+                    'success' => false,
+                    'error' => 'A code was already sent. Wait 10 minutes before requesting another.',
+                    'provider' => 'none',
+                ];
+            }
         }
 
         if ($this->whatsappProvider() === 'TWILIO') {
             $otpTemplate = app(TwilioTemplateSender::class)->sendSharedOtp($phone, $otp, $expiresMinutes);
             if (! empty($otpTemplate['success'])) {
+                if ($tail !== '') {
+                    \Illuminate\Support\Facades\Cache::put($hourKey, $sentThisHour + 1, now()->addMinutes(30));
+                }
+
                 return $otpTemplate;
             }
         }
@@ -246,6 +254,10 @@ class NotificationRouter
                 $result['provider'] = 'twilio';
 
                 if (! empty($result['success']) || ! $this->twilioFallbackWasender()) {
+                    if (! empty($result['success']) && $tail !== '') {
+                        \Illuminate\Support\Facades\Cache::put($hourKey, $sentThisHour + 1, now()->addMinutes(30));
+                    }
+
                     return $result;
                 }
 
@@ -263,8 +275,13 @@ class NotificationRouter
             }
         }
 
-        $result = $this->wasender->sendTextRaw($phone, $message);
+        $result = $this->wasender->sendTextRaw($phone, $message, false);
         $result['provider'] = 'wasender';
+        if (! empty($result['success']) && $tail !== '') {
+            \Illuminate\Support\Facades\Cache::put($hourKey, ((int) \Illuminate\Support\Facades\Cache::get($hourKey, 0)) + 1, now()->addMinutes(30));
+        } elseif ($tail !== '') {
+            \Illuminate\Support\Facades\Cache::forget($limitKey);
+        }
 
         return $result;
     }

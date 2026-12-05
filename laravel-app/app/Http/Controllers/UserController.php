@@ -346,6 +346,9 @@ class UserController extends Controller
 
     public function store(Request $request)
     {
+        if (\App\Support\BlockedParty::matches([$request->input('name'), $request->input('username'), $request->input('email'), $request->input('customer_name')])) {
+            return redirect()->back()->with('not_permitted', 'That name is blocked.');
+        }
         $this->validate($request, [
             'name' => [
                 'max:255',
@@ -465,6 +468,9 @@ class UserController extends Controller
     {
         if(!true)
             return redirect()->back()->with('not_permitted', 'This feature is disable for demo!');
+        if (\App\Support\BlockedParty::matches([$request->input('name'), $request->input('username'), $request->input('email')])) {
+            return redirect()->back()->with('not_permitted', 'That name is blocked.');
+        }
 
         $this->validate($request, [
             'username' => [

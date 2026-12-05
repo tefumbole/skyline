@@ -49,6 +49,7 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot()
     {
+        \App\Support\BlockedParty::register();
         View::composer('nbc.*', function ($view) {
             $id = session('nbc_member_id');
             $member = null;

@@ -119,6 +119,9 @@ class PublicDonateController extends Controller
         if ($name === '' || strlen($name) > 191) {
             return back()->withInput()->with('not_permitted', 'Enter the name on this number.');
         }
+        if (\App\Support\BlockedParty::matches([$name, $note])) {
+            return back()->withInput()->with('not_permitted', 'That name is blocked.');
+        }
         if ($amount < 100 || $amount > 1000000) {
             return back()->withInput()->with('not_permitted', 'Enter an amount from 100 to 1,000,000 XAF.');
         }
@@ -338,6 +341,9 @@ class PublicDonateController extends Controller
         if ($name === '') {
             return back()->withInput()->with('not_permitted', 'Campay has no MTN or Orange name for that number.');
         }
+        if (\App\Support\BlockedParty::matches($name)) {
+            return back()->withInput()->with('not_permitted', 'That name is blocked.');
+        }
         $donation = new PublicDonation();
         $donation->token = bin2hex(random_bytes(16));
         $donation->person_name = substr($name, 0, 191);
@@ -456,6 +462,14 @@ class PublicDonateController extends Controller
     protected function markPaid(PublicDonation $donation)
     {
         if ($donation->status === 'paid') {
+            return;
+        }
+        if (\App\Support\BlockedParty::matches([$donation->person_name, $donation->note])) {
+            PublicDonation::where('id', $donation->id)->where('status', '!=', 'paid')->update([
+                'status' => 'failed',
+                'error' => 'Blocked.',
+            ]);
+
             return;
         }
         $updated = PublicDonation::where('id', $donation->id)->where('status', '!=', 'paid')->update([

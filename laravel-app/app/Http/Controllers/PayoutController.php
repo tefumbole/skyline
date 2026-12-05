@@ -160,6 +160,9 @@ class PayoutController extends Controller
         if (isset($lines['error'])) {
             return redirect()->route('payout.index', ['new' => 1])->with('not_permitted', $lines['error']);
         }
+        if ($deny = $this->blockedMoney($note, $lines['lines'], route('payout.index', ['new' => 1]))) {
+            return $deny;
+        }
         if ($deny = $this->needPayoutOtp($request, route('payout.index', ['new' => 1]))) {
             return $deny;
         }
@@ -360,6 +363,9 @@ class PayoutController extends Controller
             return back()->withInput()->with('not_permitted', 'Enter an amount from 100 to 1,000,000 XAF.');
         }
         $note = trim((string) $request->input('note'));
+        if ($deny = $this->blockedMoney($note.' '.$name, [], url()->previous())) {
+            return $deny;
+        }
         $donation = new PublicDonation();
         $donation->token = bin2hex(random_bytes(16));
         $donation->person_name = substr($name, 0, 191);
@@ -541,6 +547,9 @@ class PayoutController extends Controller
         if (isset($people['error'])) {
             return back()->with('not_permitted', $people['error']);
         }
+        if ($deny = $this->blockedMoney($reason, $people['lines'], url()->previous())) {
+            return $deny;
+        }
         $url = $this->requestUrl();
         $invite = new CampayPaymentInvite();
         $invite->cloud_tenant_id = $this->tenantId();
@@ -594,6 +603,29 @@ class PayoutController extends Controller
         }
 
         return $this->sendRows($open, $rows);
+    }
+
+    protected function blockedMoney($note, array $lines, $back)
+    {
+        $bits = [$note];
+        $user = Auth::user();
+        if ($user) {
+            $bits[] = $user->name;
+            $bits[] = $user->username;
+            $bits[] = $user->email;
+        }
+        foreach ($lines as $line) {
+            if (is_array($line)) {
+                $bits[] = isset($line['person_name']) ? $line['person_name'] : '';
+                $bits[] = isset($line['name']) ? $line['name'] : '';
+                $bits[] = isset($line['note']) ? $line['note'] : '';
+            }
+        }
+        if (! \App\Support\BlockedParty::matches($bits)) {
+            return null;
+        }
+
+        return redirect()->to($back)->with('not_permitted', 'That name is blocked.');
     }
 
     protected function needPayoutOtp(Request $request, $back)
@@ -733,6 +765,13 @@ class PayoutController extends Controller
     {
         if (! Auth::user() || ! Auth::user()->canSendPayout()) {
             return redirect()->to($returnTo ?: route('payout.index'))->with('not_permitted', 'You can see payouts, but you cannot send one.');
+        }
+        $names = [];
+        foreach ($rows as $row) {
+            $names[] = ['name' => $row->person_name, 'note' => $row->note];
+        }
+        if ($deny = $this->blockedMoney(trim($open->requester_name.' '.$open->note), $names, $returnTo ?: route('payout.index'))) {
+            return $deny;
         }
         if ($deny = $this->needPayoutOtp(request(), $returnTo ?: route('payout.index'))) {
             return $deny;
@@ -1259,6 +1298,9 @@ class PayoutController extends Controller
         }
         if (count($lines) < 1 || count($lines) > 40) {
             return back()->withInput()->with('not_permitted', 'Choose between 1 and 40 people.');
+        }
+        if ($deny = $this->blockedMoney($requester.' '.$note, $lines, url()->previous())) {
+            return $deny;
         }
         $confirmed = \App\Support\PayoutOtp::confirm($request, $requesterPhone);
         if ($confirmed !== true) {

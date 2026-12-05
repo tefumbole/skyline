@@ -3,9 +3,9 @@
 namespace App\Support;
 
 /**
- * Every staff sign-in asks for a WhatsApp code.
- * Verification is stored on the session so one login cannot wipe another
- * device mid-sale or mid-user-create by flipping users.otp_verify to 0.
+ * Staff sign-in is username and password for every account.
+ * No WhatsApp code is sent. Session flags stay so one login cannot
+ * wipe another device by flipping users.otp_verify to 0.
  */
 class StaffOtp
 {
@@ -14,23 +14,16 @@ class StaffOtp
     const PENDING_KEY = 'staff_otp_pending';
 
     /**
-     * Every staff sign-in asks for a WhatsApp code.
-     * Local development skips it. Shop customers keep their own checkout code.
+     * Staff sign-in does not ask for a WhatsApp code.
+     * Shop customers keep their own checkout code.
      */
     public static function required($user)
     {
-        if (! $user || LocalDevAuth::skipStaffOtp()) {
-            return false;
-        }
-        if (method_exists($user, 'isShopCustomer') && $user->isShopCustomer()) {
-            return false;
-        }
-        return true;
+        return false;
     }
 
     /**
-     * The hotel WhatsApp line. Login still sends a code to this number,
-     * the same as every other staff account.
+     * The hotel WhatsApp line. Staff login does not message this number.
      */
     public static function onOwnerLine($user)
     {
@@ -51,11 +44,11 @@ class StaffOtp
     }
 
     /**
-     * Login codes are not paused.
+     * Login WhatsApp codes are off for every staff account.
      */
     public static function paused()
     {
-        return false;
+        return true;
     }
 
     /**

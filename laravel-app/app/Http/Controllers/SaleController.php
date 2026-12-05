@@ -121,8 +121,11 @@ class SaleController extends Controller
                 $ending_date = $request->input('ending_date');
             }
             else {
-                $starting_date = date("Y-m-d", strtotime(date('Y-m-d', strtotime('-1 year', strtotime(date('Y-m-d') )))));
-                $ending_date = date("Y-m-d");
+                $firstSale = Sale::min('created_at');
+                $starting_date = $firstSale
+                    ? date('Y-m-d', strtotime($firstSale))
+                    : date('Y-m-d', strtotime('-1 year'));
+                $ending_date = date('Y-m-d');
             }
 
             $lims_gift_card_list = GiftCard::where("is_active", true)->get();
@@ -143,10 +146,23 @@ class SaleController extends Controller
     {
         $columns = array(
             1 => 'created_at',
-            2 => 'reference_no',
-            7 => 'grand_total',
-            8 => 'paid_amount',
+            3 => 'grand_total',
+            4 => 'paid_amount',
+            5 => 'grand_total',
+            6 => 'payment_status',
         );
+        $starting_date = $request->input('starting_date');
+        $ending_date = $request->input('ending_date');
+        if (! is_string($starting_date) || ! preg_match('/^\d{4}-\d{2}-\d{2}$/', $starting_date)) {
+            $starting_date = '2000-01-01';
+        }
+        if (! is_string($ending_date) || ! preg_match('/^\d{4}-\d{2}-\d{2}$/', $ending_date)) {
+            $ending_date = date('Y-m-d');
+        }
+        $request->merge([
+            'starting_date' => $starting_date,
+            'ending_date' => $ending_date,
+        ]);
 
         $warehouse_id = $request->input('warehouse_id');
 
@@ -166,8 +182,10 @@ class SaleController extends Controller
         else
             $limit = $totalData;
         $start = $request->input('start');
-        $order = 'sales.'.$columns[$request->input('order.0.column')];
-        $dir = $request->input('order.0.dir');
+        $columnIndex = (int) $request->input('order.0.column');
+        $orderColumn = isset($columns[$columnIndex]) ? $columns[$columnIndex] : 'created_at';
+        $order = 'sales.'.$orderColumn;
+        $dir = strtolower((string) $request->input('order.0.dir')) === 'asc' ? 'asc' : 'desc';
         if(empty($request->input('search.value'))) {
             if(Auth::user()->role_id > 2 && config('staff_access') == 'own')
                 $sales = Sale::with('biller', 'customer', 'warehouse', 'user')

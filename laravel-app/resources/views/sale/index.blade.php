@@ -13,12 +13,12 @@
                 </div>
                 {!! Form::open(['route' => 'sales.index', 'method' => 'get']) !!}
                 <div class="row mb-3">
-                    <div class="col-md-4 offset-md-2 mt-3">
+                    <div class="col-md-5 offset-md-1 mt-3">
                         <div class="d-flex">
                             <label class="">{{trans('file.Date')}} &nbsp;</label>
                             <div class="">
                                 <div class="input-group">
-                                    <input type="text" class="daterangepicker-field form-control" value="{{$starting_date}} To {{$ending_date}}" required />
+                                    <input type="text" class="daterangepicker-field form-control" style="min-width: 280px;" value="{{$starting_date}} To {{$ending_date}}" required />
                                     <input type="hidden" name="starting_date" value="{{$starting_date}}" />
                                     <input type="hidden" name="ending_date" value="{{$ending_date}}" />
                                 </div>
@@ -875,6 +875,8 @@
             "processing": true,
             "serverSide": true,
             "autoWidth": false,
+            "pageLength": -1,
+            "lengthMenu": [[10, 25, 50, 100, -1], [10, 25, 50, 100, "All"]],
             "ajax":{
                 url:"sales/sale-data",
                 data:{

@@ -175,7 +175,7 @@ class HomeController extends Controller
 
         $elapsed = time() - strtotime($user->otp_time);
 
-        return max(0, 60 - $elapsed);
+        return max(0, 600 - $elapsed);
     }
 
     protected function otpExpirySecondsRemaining($user)

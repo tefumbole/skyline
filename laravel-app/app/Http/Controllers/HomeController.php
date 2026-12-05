@@ -134,7 +134,10 @@ class HomeController extends Controller
     public function otpCheckStore(Request $request) {
         $user = Auth::user();
 
-        if ($request->otp == $user->otp && $user->otp_time > date('Y-m-d H:i:s', strtotime('-10 minutes'))) {
+        $given = preg_replace('/\D+/', '', (string) $request->otp);
+        $stored = preg_replace('/\D+/', '', (string) $user->otp);
+        $sent = $user->otp_time ? strtotime((string) $user->otp_time) : 0;
+        if (strlen($given) === 6 && strlen($stored) === 6 && hash_equals($stored, $given) && $sent > time() - 600) {
             $user->update(['otp' => null, 'otp_time' => null, 'otp_verify' => '1']);
             \App\Support\StaffOtp::markSessionVerified($user, $request->session());
             \App\Services\ActivityLogService::log([

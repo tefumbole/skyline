@@ -319,7 +319,12 @@ class BeyondAuthController extends Controller
         $role = Role::find(Auth::user()->role_id);
         if ($role && ! Auth::user()->isShopCustomer()) {
             if (\App\Support\StaffOtp::required(Auth::user())) {
-                Auth::user()->update(['otp' => null, 'otp_time' => null]);
+                $fresh = Auth::user()->fresh();
+                $sent = $fresh && $fresh->otp_time ? strtotime((string) $fresh->otp_time) : 0;
+                $code = $fresh ? preg_replace('/\D+/', '', (string) $fresh->otp) : '';
+                if (strlen($code) !== 6 || $sent < time() - 600) {
+                    Auth::user()->update(['otp' => null, 'otp_time' => null]);
+                }
                 \App\Services\ActivityLogService::log([
                     'action' => 'login',
                     'entity' => 'auth',

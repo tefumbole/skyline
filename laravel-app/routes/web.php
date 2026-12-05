@@ -65,7 +65,7 @@ Route::get('/request-payment', 'PayoutController@publicOpen')->name('payout.requ
 Route::get('/payout/request/{token}/search', 'PayoutController@publicSearch')->where('token', '[A-Za-z0-9]{32,64}')->name('payout.request.search');
 Route::get('/payout/request/{token}/lookup', 'PayoutController@publicLookup')->where('token', '[A-Za-z0-9]{32,64}')->name('payout.request.lookup');
 Route::get('/payout/request/{token}', 'PayoutController@publicForm')->where('token', '[A-Za-z0-9]{32,64}')->name('payout.request.form');
-Route::post('/payout/request/{token}', 'PayoutController@publicStore')->where('token', '[A-Za-z0-9]{32,64}')->name('payout.request.store');
+Route::post('/payout/request/{token}', 'PayoutController@publicStore')->where('token', '[A-Za-z0-9]{32,64}')->middleware('throttle:3,10')->name('payout.request.store');
 
 Route::get('/', 'BeyondController@home')->name('beyond.home');
 Route::get('/menu', 'RestaurantMenuController@show')->name('restaurant.menu');
@@ -996,10 +996,6 @@ Route::group(['middleware' => ['auth', 'active', 'intern.compliance']], function
     Route::delete('/admin/events/reminders/{id}', 'EventReminderController@destroy')->name('events.reminders.destroy');
     Route::post('/admin/events/{id}/payments', 'EventPaymentController@createForAssignment')->name('events.payments.create');
 
-	Route::get('/wp', 'HomeController@whatsapp');
-	Route::get('/mmt', 'HomeController@mobileMoneyToken');
-	Route::get('/mmr', 'HomeController@mobileMoneyRequest');
-	Route::get('/mms', 'HomeController@mobileMoneyStatus');
 	Route::get('/dashboard-filter/{start_date}/{end_date}', 'HomeController@dashboardFilter');
 	Route::get('check-batch-availability/{product_id}/{batch_no}/{warehouse_id}', 'ProductController@checkBatchAvailability');
 

@@ -207,7 +207,7 @@ class HomeController extends Controller
 
         if (empty($result['success'])) {
             // Local/dev: still issue the OTP so admins can continue when WhatsApp is down.
-            if (config('app.env') === 'local' || config('app.debug')) {
+            if (config('app.env') === 'local') {
                 $user->update(['otp' => $otp, 'otp_time' => date('Y-m-d H:i:s')]);
                 \Log::warning('[otp] WhatsApp send failed in local — OTP available on screen', [
                     'user_id' => $user->id,
@@ -225,106 +225,6 @@ class HomeController extends Controller
         $user->update(['otp' => $otp, 'otp_time' => date('Y-m-d H:i:s')]);
 
         return $otp;
-    }
-
-    public function whatsapp()
-    {
-        $sid = getenv("ACCOUNT_SID");
-        $token = getenv("AUTH_TOKEN");
-        $twilio = new Client($sid, $token);
-
-        $message = $twilio->messages->create(
-            'whatsapp:+237675321739',
-            array(
-                'from' => getenv("TWILIO_FROM"),
-                'body' => 'hi twilio here'
-            )
-        );
-
-        print($message->sid);
-    }
-
-
-    public function mobileMoneyToken(){
-        $curl = curl_init();
-
-
-        curl_setopt_array($curl, array(
-            CURLOPT_URL => 'https://demo.campay.net/api/token/',
-            CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_ENCODING => '',
-            CURLOPT_MAXREDIRS => 10,
-            CURLOPT_TIMEOUT => 0,
-            CURLOPT_FOLLOWLOCATION => true,
-            CURLOPT_HTTP_VERSION => CURL_HTTP_VERSION_1_1,
-            CURLOPT_CUSTOMREQUEST => 'POST',
-            CURLOPT_POSTFIELDS =>'{
-                                "username": "tzTGYFo9eF9d4E8VdQ6G_WnCmOtTQSlZKbY5bJaoeSZpUhD5Z6hMTzaZ8of39L0-FvHBS6YMyZyDxtclpsEcnw",
-                                "password": "EpER_6cr-YQjIDqlee4-6yVSG1KpB2zL4VTy1tROoE_f6YNYxCl_llU-h43QqBrfI9JwkKx-XT5RUXx2AnNOOw"
-                                }',
-            CURLOPT_HTTPHEADER => array(
-                'Content-Type: application/json'
-            ),
-        ));
-
-        $response = curl_exec($curl);
-
-        curl_close($curl);
-        echo $response;
-    }
-
-    public function mobileMoneyRequest(){
-
-        $curl = curl_init();
-
-        curl_setopt_array($curl, array(
-            CURLOPT_URL => 'https://demo.campay.net/api/collect/',
-            CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_ENCODING => '',
-            CURLOPT_MAXREDIRS => 10,
-            CURLOPT_TIMEOUT => 0,
-            CURLOPT_FOLLOWLOCATION => true,
-            CURLOPT_HTTP_VERSION => CURL_HTTP_VERSION_1_1,
-            CURLOPT_CUSTOMREQUEST => 'POST',
-            CURLOPT_POSTFIELDS =>'{"amount":"2","from":"237675321739","description":"Test","external_reference": ""}',
-            CURLOPT_HTTPHEADER => array(
-                'Authorization: Token eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCIsInVpZCI6MjIxN30.eyJpYXQiOjE2OTA2MjM2ODgsIm5iZiI6MTY5MDYyMzY4OCwiZXhwIjoxNjkwNjI3Mjg4fQ.buVJrXG2oI-UKUfmrTDro4Q7HguqKWAsyKe6T481nNM',
-                'Content-Type: application/json'
-            ),
-        ));
-
-        $response = curl_exec($curl);
-
-        curl_close($curl);
-echo $response;
-
-    }
-
-    public function mobileMoneyStatus(){
-
-
-        $curl = curl_init();
-
-        curl_setopt_array($curl, array(
-            CURLOPT_URL => 'https://demo.campay.net/api/transaction/ebf4cd4f-1809-4b30-9117-11bcc9c38387',
-            CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_ENCODING => '',
-            CURLOPT_MAXREDIRS => 10,
-            CURLOPT_TIMEOUT => 0,
-            CURLOPT_FOLLOWLOCATION => true,
-            CURLOPT_HTTP_VERSION => CURL_HTTP_VERSION_1_1,
-            CURLOPT_CUSTOMREQUEST => 'GET',
-            CURLOPT_HTTPHEADER => array(
-                'Authorization: Token eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCIsInVpZCI6MjIxN30.eyJpYXQiOjE2ODY4MzM0MzEsIm5iZiI6MTY4NjgzMzQzMSwiZXhwIjoxNjg2ODM3MDMxfQ.0XBGJhHUgUFuIaNbBVIZhSMmzDx7OZIpt88Hh84ciC4',
-                'Content-Type: application/json'
-            ),
-        ));
-
-        $response = curl_exec($curl);
-
-        curl_close($curl);
-        echo $response;
-
     }
 
     public function manageBooking(){

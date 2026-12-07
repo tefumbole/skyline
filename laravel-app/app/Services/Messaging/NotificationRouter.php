@@ -198,7 +198,7 @@ class NotificationRouter
      *
      * @return array{success:bool,provider?:string,error?:string,skipped?:bool,dev?:bool,sid?:string}
      */
-    public function sendWhatsAppOtp($phone, $otp, $purpose = 'login', $expiresMinutes = 10)
+    public function sendWhatsAppOtp($phone, $otp, $purpose = 'login', $expiresMinutes = 3)
     {
         if (! $this->whatsappEnabled()) {
             \Log::info('[messaging] WhatsApp disabled — skip OTP');
@@ -214,11 +214,11 @@ class NotificationRouter
         $hourKey = 'wa-otp-hour:'.substr(sha1($tail), 0, 20);
         if ($tail !== '') {
             $sentThisHour = (int) \Illuminate\Support\Facades\Cache::get($hourKey, 0);
-            $held = ! \Illuminate\Support\Facades\Cache::add($limitKey, 1, now()->addMinutes(10));
+            $held = ! \Illuminate\Support\Facades\Cache::add($limitKey, 1, now()->addMinutes(3));
             if ($sentThisHour >= 3 || $held) {
                 return [
                     'success' => false,
-                    'error' => 'A code was already sent. Wait 10 minutes before requesting another.',
+                    'error' => 'A code was already sent. Wait 3 minutes before requesting another.',
                     'provider' => 'none',
                 ];
             }

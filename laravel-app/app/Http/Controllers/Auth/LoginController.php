@@ -91,7 +91,7 @@ class LoginController extends Controller
     {
         $otp = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
         $result = app(\App\Services\Messaging\NotificationRouter::class)
-            ->sendWhatsAppOtp($phone, $otp, 'login', 10);
+            ->sendWhatsAppOtp($phone, $otp, 'login', 3);
 
         if (empty($result['success'])) {
             \Log::warning('[login-otp] send failed', [

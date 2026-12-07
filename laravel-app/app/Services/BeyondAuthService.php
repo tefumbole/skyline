@@ -107,7 +107,7 @@ class BeyondAuthService
             'id' => (string) Str::uuid(),
             'phone' => $formatted,
             'otp' => $code,
-            'expires_at' => now()->addMinutes(10),
+            'expires_at' => now()->addMinutes(3),
             'attempts' => 0,
             'resend_count' => 0,
             'purpose' => $purpose,

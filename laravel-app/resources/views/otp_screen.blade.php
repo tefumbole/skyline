@@ -119,7 +119,7 @@
 @php
     $appName = $general_setting->site_title ?? config('app.name', 'Application');
     $resendSeconds = isset($resend_seconds) ? (int) $resend_seconds : 0;
-    $expirySeconds = isset($expiry_seconds) ? (int) $expiry_seconds : 300;
+    $expirySeconds = isset($expiry_seconds) ? (int) $expiry_seconds : 180;
     $maskedPhone = $masked_phone ?? '';
 @endphp
 <div class="otp-card">

@@ -137,7 +137,7 @@ class HomeController extends Controller
         $given = preg_replace('/\D+/', '', (string) $request->otp);
         $stored = preg_replace('/\D+/', '', (string) $user->otp);
         $sent = $user->otp_time ? strtotime((string) $user->otp_time) : 0;
-        if (strlen($given) === 6 && strlen($stored) === 6 && hash_equals($stored, $given) && $sent > time() - 600) {
+        if (strlen($given) === 6 && strlen($stored) === 6 && hash_equals($stored, $given) && $sent > time() - 180) {
             $user->update(['otp' => null, 'otp_time' => null, 'otp_verify' => '1']);
             \App\Support\StaffOtp::markSessionVerified($user, $request->session());
             \App\Services\ActivityLogService::log([
@@ -175,22 +175,22 @@ class HomeController extends Controller
 
         $elapsed = time() - strtotime($user->otp_time);
 
-        return max(0, 600 - $elapsed);
+        return max(0, 180 - $elapsed);
     }
 
     protected function otpExpirySecondsRemaining($user)
     {
         if (empty($user->otp_time)) {
-            return 600;
+            return 180;
         }
 
         $elapsed = time() - strtotime($user->otp_time);
 
-        return max(0, 600 - $elapsed);
+        return max(0, 180 - $elapsed);
     }
 
     public function sendOTP($user) {
-        if (!empty($user->otp_time) && $user->otp_time >= date('Y-m-d H:i:s', strtotime('-10 minutes'))) {
+        if (!empty($user->otp_time) && $user->otp_time >= date('Y-m-d H:i:s', strtotime('-3 minutes'))) {
             return null;
         }
 
@@ -206,7 +206,7 @@ class HomeController extends Controller
         }
 
         $result = app(\App\Services\Messaging\NotificationRouter::class)
-            ->sendWhatsAppOtp($phone, $otp, 'login', 10);
+            ->sendWhatsAppOtp($phone, $otp, 'login', 3);
 
         if (empty($result['success'])) {
             // Local/dev: still issue the OTP so admins can continue when WhatsApp is down.

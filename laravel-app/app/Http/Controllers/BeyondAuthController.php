@@ -318,7 +318,7 @@ class BeyondAuthController extends Controller
                 $fresh = Auth::user()->fresh();
                 $sent = $fresh && $fresh->otp_time ? strtotime((string) $fresh->otp_time) : 0;
                 $code = $fresh ? preg_replace('/\D+/', '', (string) $fresh->otp) : '';
-                if (strlen($code) !== 6 || $sent < time() - 600) {
+                if (strlen($code) !== 6 || $sent < time() - 180) {
                     Auth::user()->update(['otp' => null, 'otp_time' => null]);
                 }
                 \App\Services\ActivityLogService::log([

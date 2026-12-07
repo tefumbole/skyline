@@ -580,7 +580,7 @@ class WhatsAppMessage
     /**
      * Short login code for WhatsApp.
      */
-    public static function otpMessage($otp, $purpose = 'login', $expiresMinutes = 10)
+    public static function otpMessage($otp, $purpose = 'login', $expiresMinutes = 3)
     {
         $minutes = max(1, (int) $expiresMinutes);
         $digits = preg_replace('/\D+/', '', (string) $otp);

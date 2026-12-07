@@ -17,7 +17,7 @@
                placeholder="000000">
     </div>
     <p class="text-center text-sm font-semibold text-red-500">
-        Code expires in <span id="otp-expiry">10:00</span>
+        Code expires in <span id="otp-expiry">3:00</span>
     </p>
     <button type="submit" class="w-full bg-brand-blue hover:bg-brand-dark text-white font-bold py-3 rounded-md">Verify OTP</button>
 </form>
@@ -38,8 +38,8 @@
 @push('scripts')
 <script>
 (function () {
-    // Expiry countdown (10 minutes)
-    var expiry = 10 * 60;
+    // Expiry countdown (3 minutes)
+    var expiry = 3 * 60;
     var expEl = document.getElementById('otp-expiry');
     var expTimer = setInterval(function () {
         expiry--;
@@ -48,8 +48,8 @@
         if (expEl) expEl.textContent = m + ':' + (s < 10 ? '0' + s : s);
     }, 1000);
 
-    // Resend cooldown (60 seconds)
-    var cooldown = 60;
+    // Resend cooldown (3 minutes)
+    var cooldown = 180;
     var btn = document.getElementById('resend-btn');
     var label = document.getElementById('resend-label');
     function tick() {

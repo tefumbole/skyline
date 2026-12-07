@@ -427,6 +427,9 @@ class OrderController extends Controller
     public function generateInvoice($id)
     {
         $lims_sale_data = Order::find($id);
+        if (! $lims_sale_data) {
+            abort(404);
+        }
         $lims_product_sale_data = OrderProduct::where('order_id', $id)->get();
         $lims_customer_data = User::find($lims_sale_data->user_id);
         $lims_account_data = null;

@@ -152,8 +152,13 @@ class RestaurantPayController extends Controller
 
     public function webhook(Request $request)
     {
-        $reference = trim((string) $request->input('reference', ''));
-        $external = trim((string) $request->input('external_reference', ''));
+        $reference = $request->input('reference', '');
+        $external = $request->input('external_reference', '');
+        if (is_array($reference) || is_array($external)) {
+            return response('ok', 200);
+        }
+        $reference = trim((string) $reference);
+        $external = trim((string) $external);
         if ($reference === '') {
             return response('ok', 200);
         }

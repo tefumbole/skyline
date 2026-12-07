@@ -2973,6 +2973,9 @@ class SaleController extends Controller
             $document->move('public/sale/documents', $documentName);
             $data['document'] = $documentName;
         }
+        if (! is_numeric(isset($data['grand_total']) ? $data['grand_total'] : null) || ! is_numeric(isset($data['paid_amount']) ? $data['paid_amount'] : null)) {
+            return redirect()->back()->with('not_permitted', 'Enter a valid total and amount paid.');
+        }
         $balance = $data['grand_total'] - $data['paid_amount'];
         $data['payment_status'] = $this->paymentStatusForBalance($data['paid_amount'], $balance);
         $lims_sale_data = Sale::find($id);

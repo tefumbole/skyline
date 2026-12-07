@@ -1,5 +1,5 @@
 /** Beyond Enterprise ERP release identifier — update when creating a new restore point. */
-export const APP_VERSION = 'BCL_ERP_V3.9.40';
+export const APP_VERSION = 'BCL_ERP_V3.9.41';
 
 export const APP_VERSION_LABEL = 'Version';
 

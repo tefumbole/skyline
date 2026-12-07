@@ -331,8 +331,8 @@ Route::get('/otp-verification', 'BeyondAuthController@showOtp')->name('beyond.ot
 Route::post('/otp-verification', 'BeyondAuthController@verifyOtp')->middleware('throttle:10,10');
 Route::post('/otp-verification/resend', 'BeyondAuthController@resendOtp')->middleware('throttle:3,10');
 Route::get('/forgot-password', 'BeyondAuthController@showForgotPassword')->name('beyond.forgot');
-Route::post('/forgot-password', 'BeyondAuthController@requestPasswordReset')->middleware('throttle:3,10');
-Route::post('/forgot-password/confirm', 'BeyondAuthController@confirmPasswordReset');
+Route::post('/forgot-password', 'BeyondAuthController@requestPasswordReset')->middleware('throttle:8,10,password-reset');
+Route::post('/forgot-password/confirm', 'BeyondAuthController@confirmPasswordReset')->middleware('throttle:10,10,password-reset-confirm');
 Route::get('/staff-otp-login', 'StaffPhoneAuthController@show')->name('staff.otp.login');
 Route::post('/staff-otp-login', 'StaffPhoneAuthController@requestOtp')->middleware('throttle:3,10');
 Route::post('/staff-otp-login/verify', 'StaffPhoneAuthController@verifyOtp')->middleware('throttle:10,10');

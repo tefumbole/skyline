@@ -144,9 +144,8 @@ class ApplicantDashboardController extends Controller
     protected function bridgeInternSession(User $erpUser)
     {
         try {
-            $erpUser->otp_verify = 1;
-            $erpUser->save();
-            Auth::guard('web')->login($erpUser, true);
+            Auth::guard('web')->login($erpUser, false);
+            \App\Support\StaffOtp::clearSession();
 
             return Auth::guard('web')->check();
         } catch (\Throwable $e) {

@@ -3564,12 +3564,9 @@
                     <a href="{{ route('user.profile', ['id' => Auth::id()]) }}#change-password" class="sidebar-user-link">
                         <i class="dripicons-lock"></i> Change password
                     </a>
-                    <form action="{{ route('logout') }}" method="POST">
-                        @csrf
-                        <button type="submit" class="sidebar-user-link logout-link">
-                            <i class="dripicons-power"></i> Log out
-                        </button>
-                    </form>
+                    <a href="{{ url('/logout') }}" class="sidebar-user-link logout-link">
+                        <i class="dripicons-power"></i> Log out
+                    </a>
                 </div>
             </div>
           </nav>
@@ -3578,10 +3575,7 @@
               <div class="account-dock-menu" id="account-dock-menu" hidden>
                   <a href="{{ route('user.profile', ['id' => Auth::id()]) }}">Profile</a>
                   <a href="{{ route('user.profile', ['id' => Auth::id()]) }}#change-password">Change password</a>
-                  <form action="{{ route('logout') }}" method="POST">
-                      @csrf
-                      <button type="submit" class="is-logout">Log out</button>
-                  </form>
+                  <a href="{{ url('/logout') }}" class="is-logout">Log out</a>
               </div>
               <div class="account-dock-row">
                   <button type="button" class="account-dock-btn" id="account-dock-btn" aria-expanded="false" aria-controls="account-dock-menu">

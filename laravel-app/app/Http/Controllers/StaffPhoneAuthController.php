@@ -127,7 +127,8 @@ class StaffPhoneAuthController extends Controller
             Auth::guard('beyond')->logout();
         }
 
-        Auth::guard('web')->login($user, true);
+        Auth::guard('web')->login($user, false);
+        \App\Support\StaffOtp::markSessionVerified($user);
         $user->otp_verify = 1;
         $user->otp = null;
         $user->otp_time = null;

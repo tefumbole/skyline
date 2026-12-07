@@ -27,7 +27,13 @@ class AuthLogout
                 ], $request);
                 $user = Auth::guard('web')->user();
                 if ($user && Schema::hasColumn('users', 'otp_verify')) {
-                    $user->update(['otp_verify' => '0']);
+                    $user->otp_verify = '0';
+                }
+                if ($user && method_exists($user, 'setRememberToken')) {
+                    $user->setRememberToken(Str::random(60));
+                }
+                if ($user) {
+                    $user->save();
                 }
             } catch (\Throwable $e) {
                 // Still sign the user out even if logging/OTP update fails.
@@ -50,7 +56,41 @@ class AuthLogout
         $request->session()->invalidate();
         $request->session()->regenerateToken();
 
-        return redirect()->route('beyond.home');
+        $response = redirect('/login');
+        $response->headers->set('Cache-Control', 'no-store, no-cache, must-revalidate');
+        foreach (array('web', 'beyond') as $name) {
+            $guard = Auth::guard($name);
+            if ($guard instanceof SessionGuard) {
+                self::forgetRecaller($response, $guard);
+            }
+        }
+
+        return $response;
+    }
+
+    /**
+     * Expire the remember-me cookie for both Secure and non-Secure copies.
+     * A mismatched flag leaves the old cookie in the browser, and /admin signs them back in.
+     */
+    protected static function forgetRecaller($response, SessionGuard $guard)
+    {
+        $name = $guard->getRecallerName();
+        $path = config('session.path', '/');
+        $domain = config('session.domain');
+        $sameSite = config('session.same_site') ?: 'lax';
+        foreach (array(false, true) as $secure) {
+            $response->headers->set('Set-Cookie', (string) cookie(
+                $name,
+                '',
+                -2628000,
+                $path,
+                $domain,
+                $secure,
+                true,
+                false,
+                $sameSite
+            ), false);
+        }
     }
 
     /**
@@ -73,6 +113,7 @@ class AuthLogout
                 }
             }
             $guard->logout();
+            cookie()->queue(cookie()->forget($guard->getRecallerName()));
             cookie()->queue(cookie(
                 $guard->getRecallerName(),
                 '',

@@ -14,13 +14,6 @@ class EnsureLoginOtp
         if (! $user || ! StaffOtp::required($user) || StaffOtp::sessionVerified($user, $request->session())) {
             return $next($request);
         }
-        // Sessions that finished OTP before session-scoped codes: adopt once.
-        // Do not adopt when this browser just passed password (pending flag).
-        if (! StaffOtp::pending($request->session()) && (int) $user->otp_verify === 1) {
-            StaffOtp::markSessionVerified($user, $request->session());
-
-            return $next($request);
-        }
         if ($this->isExempt($request)) {
             return $next($request);
         }

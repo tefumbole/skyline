@@ -14,15 +14,12 @@ class StaffOtp
     const PENDING_KEY = 'staff_otp_pending';
 
     /**
-     * Every staff sign-in asks for a WhatsApp code.
-     * Local development skips it. Shop customers keep their own checkout code.
+     * Every account asks for a WhatsApp code on sign-in.
+     * Local development skips it.
      */
     public static function required($user)
     {
         if (! $user || LocalDevAuth::skipStaffOtp()) {
-            return false;
-        }
-        if (method_exists($user, 'isShopCustomer') && $user->isShopCustomer()) {
             return false;
         }
 

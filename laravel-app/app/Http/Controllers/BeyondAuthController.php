@@ -195,10 +195,8 @@ class BeyondAuthController extends Controller
             return false;
         }
 
-        $posUser->otp_verify = 1;
-        $posUser->save();
-        Auth::guard('web')->login($posUser, true);
-        \App\Support\StaffOtp::markSessionVerified($posUser);
+        Auth::guard('web')->login($posUser, false);
+        \App\Support\StaffOtp::clearSession();
 
         return true;
     }
@@ -213,10 +211,8 @@ class BeyondAuthController extends Controller
             return false;
         }
 
-        $posUser->otp_verify = 1;
-        $posUser->save();
-        Auth::guard('web')->login($posUser, true);
-        \App\Support\StaffOtp::markSessionVerified($posUser);
+        Auth::guard('web')->login($posUser, false);
+        \App\Support\StaffOtp::clearSession();
 
         return true;
     }
@@ -306,7 +302,7 @@ class BeyondAuthController extends Controller
 
         app(\App\Services\Cloud\CloudCompanyAccess::class)->ensureRole($staff, true);
         $staff->refresh();
-        Auth::guard('web')->login($staff, true);
+        Auth::guard('web')->login($staff, false);
         // This browser must pass WhatsApp OTP; do not flip users.otp_verify to 0
         // (that used to cancel sales/user-create on every other open session).
         \App\Support\StaffOtp::clearSession($request->session());
@@ -317,7 +313,7 @@ class BeyondAuthController extends Controller
         $request->session()->forget(['beyond_otp_verified', 'beyond_masked_phone']);
 
         $role = Role::find(Auth::user()->role_id);
-        if ($role && ! Auth::user()->isShopCustomer()) {
+        if ($role) {
             if (\App\Support\StaffOtp::required(Auth::user())) {
                 $fresh = Auth::user()->fresh();
                 $sent = $fresh && $fresh->otp_time ? strtotime((string) $fresh->otp_time) : 0;

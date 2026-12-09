@@ -63,11 +63,7 @@
                 <p class="w2k-product-list-hint">Products in <strong>{{ $filterCategory->name }}</strong>, including its subcategories. <a href="{{ url('products') }}">Show all products</a></p>
             @endif
             @if(empty($cothBoard))
-            @if((int) Auth::user()->role_id === 9)
-            <p class="w2k-product-list-hint">Click a selling price or a purchase price to change it. Tick products, enter one selling price, and apply it to all of them.</p>
-            @else
-            <p class="w2k-product-list-hint">Click a product photo, then paste an image. Click a name, quantity, price, cost, brand, category, or unit to change it. Press Enter or click away to save.</p>
-            @endif
+            <p class="w2k-product-list-hint">Click a product photo, then paste an image. Click a name, quantity, price, cost, brand, category, or unit to change it. Press Enter or click away to save. Tick products to set one selling price for all of them.</p>
             @endif
         </div>
         <div class="product-actions">
@@ -215,10 +211,7 @@
     var is_admin_user = <?php echo json_encode(Auth::user()->hasFullAdminAccess() || (int) Auth::user()->role_id === 2) ?>;
     var is_accountant = <?php echo json_encode((int) Auth::user()->role_id === 9) ?>;
     var can_manage_products = true || is_admin_user;
-    var can_edit_products = all_permission.indexOf('products-edit') !== -1 || all_permission.indexOf('products-index') !== -1 || is_admin_user;
-    if (is_accountant && all_permission.indexOf('products-edit') === -1 && !is_admin_user) {
-        can_edit_products = false;
-    }
+    var can_edit_products = all_permission.indexOf('products-edit') !== -1 || all_permission.indexOf('products-index') !== -1 || is_admin_user || is_accountant;
     var can_edit_prices = can_edit_products || is_accountant;
     var can_inline_edit = can_edit_products;
     var productBrands = <?php echo json_encode($brands) ?>;

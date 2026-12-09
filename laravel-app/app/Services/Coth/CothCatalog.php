@@ -23,7 +23,7 @@ class CothCatalog
                 ['capacity' => 8, 'count' => 2, 'price' => 800000, 'style' => 'couch'],
                 ['capacity' => 10, 'count' => 2, 'price' => 1000000, 'style' => 'couch'],
             ]],
-            ['code' => 'outer', 'name' => 'Premium — Outer Restaurant', 'prefix' => 'OUTER', 'rows' => [
+            ['code' => 'outer', 'name' => 'Premium — Outer Restaurant', 'prefix' => 'OUTER', 'open' => false, 'rows' => [
                 ['capacity' => 4, 'count' => 4, 'price' => 400000, 'style' => 'standard'],
                 ['capacity' => 6, 'count' => 1, 'price' => 600000, 'style' => 'couch'],
                 ['capacity' => 8, 'count' => 2, 'price' => 800000, 'style' => 'couch'],
@@ -35,7 +35,7 @@ class CothCatalog
                 ['capacity' => 8, 'count' => 3, 'price' => 600000, 'style' => 'couch'],
                 ['capacity' => 10, 'count' => 2, 'price' => 800000, 'style' => 'couch'],
             ]],
-            ['code' => 'pool', 'name' => 'Silver — Pool', 'prefix' => 'POOL', 'rows' => [
+            ['code' => 'pool', 'name' => 'Silver — Pool', 'prefix' => 'POOL', 'open' => false, 'rows' => [
                 ['capacity' => 2, 'count' => 2, 'price' => 150000, 'style' => 'high_table'],
                 ['capacity' => 3, 'count' => 1, 'price' => 250000, 'style' => 'high_table'],
                 ['capacity' => 4, 'count' => 5, 'price' => 350000, 'style' => 'high_table'],
@@ -96,11 +96,12 @@ class CothCatalog
 
         $sort = 0;
         foreach ($this->sections() as $sectionDef) {
+            $open = ! isset($sectionDef['open']) || $sectionDef['open'];
             $section = CothSection::create([
                 'code' => $sectionDef['code'],
                 'name' => $sectionDef['name'],
                 'sort' => $sort++,
-                'is_active' => 1,
+                'is_active' => $open ? 1 : 0,
             ]);
             $seen = [];
             foreach ($sectionDef['rows'] as $row) {
@@ -116,7 +117,7 @@ class CothCatalog
                         'capacity' => $row['capacity'],
                         'seating_style' => $style,
                         'price' => $row['price'],
-                        'is_active' => 1,
+                        'is_active' => $open ? 1 : 0,
                     ];
                     if (Schema::hasColumn('coth_tables', 'visual_preset')) {
                         $attrs['visual_preset'] = $this->presetSlug($style, $n);

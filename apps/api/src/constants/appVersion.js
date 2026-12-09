@@ -1,1 +1,1 @@
-export const APP_VERSION = 'BCL_ERP_V3.9.50';
+export const APP_VERSION = 'BCL_ERP_V3.9.51';

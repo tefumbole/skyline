@@ -1647,11 +1647,8 @@ class ProductController extends Controller
         if (! $user) {
             return false;
         }
-        if ($user->hasFullAdminAccess() || (int) $user->role_id === 2) {
+        if ($user->hasFullAdminAccess() || (int) $user->role_id === 2 || $this->isAccountant()) {
             return true;
-        }
-        if ($this->isAccountant()) {
-            return false;
         }
 
         return $this->roleAllows('products-edit') || $this->roleAllows('products-index');

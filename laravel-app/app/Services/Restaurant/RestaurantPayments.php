@@ -66,6 +66,8 @@ class RestaurantPayments
         $payment->paying_method = 'Momo/Orange';
         $payment->payment_note = self::gatewayNote($reference);
         $payment->save();
+        $customer = $sale->customer ?: \App\Customer::find($sale->customer_id);
+        \App\Support\PaymentNotice::send($customer, $sale, 'Momo/Orange', $amount);
 
         return 'recorded';
     }

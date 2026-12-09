@@ -181,6 +181,16 @@ return [
          */
         'withdrawals_enabled' => filter_var(env('WITHDRAWALS_ENABLED', false), FILTER_VALIDATE_BOOLEAN),
 
+        /*
+         | Security alerts stay on the log until a live check is approved.
+         | The sender is separate from Whats MAI so an outage can still be reported.
+         */
+        'security_alerts' => [
+            'live' => filter_var(env('SECURITY_ALERTS_LIVE', false), FILTER_VALIDATE_BOOLEAN),
+            'recipient' => env('SECURITY_ALERT_WHATSAPP', ''),
+            'max_per_minute' => (int) env('SECURITY_ALERTS_MAX_PER_MINUTE', 5),
+        ],
+
         'campay' => [
             'token' => env('CAMPAY_TOKEN', env('MOMO_TOKEN')),
             'username' => env('CAMPAY_USERNAME'),

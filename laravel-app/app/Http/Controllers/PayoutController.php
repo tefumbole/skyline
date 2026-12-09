@@ -1132,6 +1132,9 @@ class PayoutController extends Controller
 
     public function publicOpen()
     {
+        if (! config('services.withdrawals_enabled')) {
+            return view('payout.closed');
+        }
         $link = CampayPayoutLink::orderBy('id')->first();
         if (! $link) {
             $link = new CampayPayoutLink();
@@ -1145,6 +1148,9 @@ class PayoutController extends Controller
 
     public function publicForm(Request $request, $token)
     {
+        if (! config('services.withdrawals_enabled')) {
+            return view('payout.closed');
+        }
         $this->link($token);
 
         return view('payout.public', compact('token'));
@@ -1189,6 +1195,9 @@ class PayoutController extends Controller
 
     public function publicStore(Request $request, $token)
     {
+        if (! config('services.withdrawals_enabled')) {
+            return redirect()->route('payout.request.open')->with('not_permitted', 'Withdrawals are turned off.');
+        }
         $this->recallPayoutDraft($request);
         $link = $this->link($token);
         $requester = trim((string) $request->input('requester_name', ''));

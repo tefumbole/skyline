@@ -25,8 +25,10 @@
     <div class="pay-toolbar">
         @if(Auth::user()->canSendPayout())
         <a class="pay-new {{ !empty($making) ? 'is-on' : '' }}" href="{{ route('payout.index', !empty($making) ? [] : ['new' => 1]) }}">{{ !empty($making) ? 'Close' : 'New withdrawal' }}</a>
-        @endif
         <a class="pay-new" href="{{ route('payout.request') }}">Withdrawal request</a>
+        @else
+        <span class="pay-new">Withdrawals are turned off</span>
+        @endif
     </div>
 
     @if(!empty($making))

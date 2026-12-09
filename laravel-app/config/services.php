@@ -175,6 +175,12 @@ return [
             'secret' => env('STRIPE_SECRET'),
         ],
 
+        /*
+         | Money leaving the hotel. Deposits and collections stay available.
+         | The default is off until withdrawals are turned on again.
+         */
+        'withdrawals_enabled' => filter_var(env('WITHDRAWALS_ENABLED', false), FILTER_VALIDATE_BOOLEAN),
+
         'campay' => [
             'token' => env('CAMPAY_TOKEN', env('MOMO_TOKEN')),
             'username' => env('CAMPAY_USERNAME'),

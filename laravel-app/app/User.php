@@ -107,6 +107,9 @@ class User extends Authenticatable
     /** Sending money out. Viewing deposits and payouts is separate. */
     public function canSendPayout()
     {
+        if (! config('services.withdrawals_enabled')) {
+            return false;
+        }
         if ($this->hasFullAdminAccess()) {
             return true;
         }

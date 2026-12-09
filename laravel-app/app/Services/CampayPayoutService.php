@@ -305,6 +305,15 @@ class CampayPayoutService
         if (count($rows) < 1) {
             return;
         }
+        if (! config('services.withdrawals_enabled')) {
+            foreach ($rows as $row) {
+                $row->status = 'failed';
+                $row->error = 'Withdrawals are turned off.';
+                $row->save();
+            }
+
+            return;
+        }
         if (count($rows) === 1) {
             $this->withdraw($rows[0]);
 
@@ -320,6 +329,13 @@ class CampayPayoutService
 
     public function withdraw(CampayPayout $row)
     {
+        if (! config('services.withdrawals_enabled')) {
+            $row->status = 'failed';
+            $row->error = 'Withdrawals are turned off.';
+            $row->save();
+
+            return;
+        }
         $phone = $this->momoNumber($row->phone);
         if (! $phone) {
             $row->status = 'failed';
@@ -434,6 +450,15 @@ class CampayPayoutService
     {
         $rows = array_values($rows);
         if (count($rows) < 1) {
+            return;
+        }
+        if (! config('services.withdrawals_enabled')) {
+            foreach ($rows as $row) {
+                $row->status = 'failed';
+                $row->error = 'Withdrawals are turned off.';
+                $row->save();
+            }
+
             return;
         }
         $sheet = new \PhpOffice\PhpSpreadsheet\Spreadsheet();

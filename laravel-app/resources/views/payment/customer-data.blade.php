@@ -222,6 +222,7 @@
                     <div class="pay-choice" id="payMethods">
                         <button type="button" class="pay-method is-on" data-id="1">Cash<small>Submit</small></button>
                         <button type="button" class="pay-method" data-id="8">MoMo / OM<small>Wait for the phone</small></button>
+                        <button type="button" class="pay-method" data-id="6">Deposit<small>Pay from their balance</small></button>
                     </div>
                     <div class="pay-choice" id="payModes">
                         <button type="button" class="pay-mode is-on" data-mode="full">Full amount<small>Pay everything due</small></button>
@@ -282,12 +283,16 @@
             $('#add-payment .pay-method').removeClass('is-on');
             $('#add-payment .pay-method[data-id="' + id + '"]').addClass('is-on');
             var momo = String(id) === '8';
-            $('#paySplitToggle').prop('hidden', false);
+            var deposit = String(id) === '6';
+            if (deposit && $('#paySplitRows').is(':visible')) {
+                setPayMode('full');
+            }
+            $('#paySplitToggle').prop('hidden', deposit);
             var split = $('#paySplitRows').is(':visible');
             $('#add-payment .pay-send').text(split ? 'Submit split' : (momo ? 'Send prompt and wait' : 'Submit'));
             $('#payHint').text(split
                 ? 'Cash is recorded now. A Mobile Money share is recorded only after that phone approves it.'
-                : (momo ? 'The bill is confirmed only after the client approves on their phone.' : 'This records the cash payment.'));
+                : (momo ? 'The bill is confirmed only after the client approves on their phone.' : (deposit ? 'This pays from the client deposit. Cash is not collected.' : 'This records the cash payment.')));
         }
         function lookupPayPhone() {
             var phone = $.trim($('#payPhone').val());
@@ -353,6 +358,9 @@
             $('#add-payment .pay-mode').removeClass('is-on');
             $('#add-payment .pay-mode[data-mode="' + mode + '"]').addClass('is-on');
             var input = $('#add-payment input[name="amount"]');
+            if (mode === 'split' && String($('#add-payment input[name="paid_by_id"]').val()) === '6') {
+                return;
+            }
             var split = mode === 'split';
             $('#paySplitRows').prop('hidden', !split);
             $('#payPhone').closest('div').prop('hidden', split);
@@ -380,7 +388,8 @@
             } else {
                 syncPayAmount();
                 var payingByPhone = String($('#add-payment input[name="paid_by_id"]').val()) === '8';
-                $('#payHint').text(payingByPhone ? 'The bill is confirmed only after the client approves on their phone.' : 'This records the cash payment.');
+                var payingByDeposit = String($('#add-payment input[name="paid_by_id"]').val()) === '6';
+                $('#payHint').text(payingByPhone ? 'The bill is confirmed only after the client approves on their phone.' : (payingByDeposit ? 'This pays from the client deposit. Cash is not collected.' : 'This records the cash payment.'));
             }
         }
         $('#add-payment').on('click', '.pay-method', function () {

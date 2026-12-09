@@ -94,6 +94,24 @@ class PaymentController extends Controller
         if ($paidBy === 8) {
             return $this->askClientMomo($customer, $slices, $amount, $request);
         }
+        if ($paidBy === 6) {
+            $available = $customer ? ((float) $customer->deposit - (float) $customer->expense) : 0;
+            if ($amount - $available > 0.01) {
+                return redirect()->route('payment.index')->with('not_permitted', 'The deposit balance is '.number_format(max(0, $available), 0, '.', ' ').' XAF.');
+            }
+            foreach ($slices as $saleId => $slice) {
+                $sale = Sale::find($saleId);
+                if ($sale) {
+                    $this->recordCashSlice($sale, $slice, $request->input('account_id'), 'Deposit');
+                }
+            }
+            $customer->expense = (float) $customer->expense + $amount;
+            $customer->save();
+
+            return redirect()->route('payment.index')
+                ->with('message', 'Payment created successfully')
+                ->with('payment_receipt_url', $this->receiptLink($sales->pluck('id')->all()));
+        }
 
         foreach ($slices as $saleId => $slice) {
             $sale = Sale::find($saleId);
@@ -501,7 +519,7 @@ class PaymentController extends Controller
         return $slices;
     }
 
-    protected function recordCashSlice(Sale $sale, $amount, $accountId)
+    protected function recordCashSlice(Sale $sale, $amount, $accountId, $method = 'Cash')
     {
         $amount = round((float) $amount, 2);
         if ($amount <= 0) {
@@ -533,7 +551,7 @@ class PaymentController extends Controller
         $payment->payment_reference = 'spr-'.date('Ymd-His').'-'.$sale->id;
         $payment->amount = $amount;
         $payment->change = 0;
-        $payment->paying_method = 'Cash';
+        $payment->paying_method = $method ?: 'Cash';
         $payment->payment_note = 'Combined client bill';
         $payment->save();
     }

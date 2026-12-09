@@ -492,6 +492,14 @@ class SaleController extends Controller
         if (! empty($data['pos']) && $this->waiterNeedsTable($request)) {
             return back()->with('not_permitted', 'Select a table before placing this order.');
         }
+        if (! empty($data['pos']) && (int) (isset($data['paid_by_id']) ? $data['paid_by_id'] : 0) === 6) {
+            $depositCustomer = Customer::find($data['customer_id']);
+            $available = $depositCustomer ? ((float) $depositCustomer->deposit - (float) $depositCustomer->expense) : 0;
+            $depositPay = (float) str_replace(',', '', (string) (isset($data['paid_amount']) ? $data['paid_amount'] : 0));
+            if ($depositPay - $available > 0.01) {
+                return back()->with('not_permitted', 'The deposit balance is '.number_format(max(0, $available), 0, '.', ' ').' XAF.');
+            }
+        }
         $momoHold = null;
         if (! empty($data['pos']) && (int) (isset($data['paid_by_id']) ? $data['paid_by_id'] : 0) === 8 && empty($data['momo_verified'])) {
             $momoHold = $this->beginPosMomo($request, $data);
@@ -3622,6 +3630,12 @@ class SaleController extends Controller
         $paidBy = (int) ($data['paid_by_id'] ?? 0);
         if ($paidBy === 8) {
             return $this->askClientToConfirmPayment($lims_sale_data, $lims_customer_data, $data, $paidBy, $tableReturn);
+        }
+        if ($paidBy === 6) {
+            $available = $lims_customer_data ? ((float) $lims_customer_data->deposit - (float) $lims_customer_data->expense) : 0;
+            if ((float) $data['amount'] - $available > 0.01) {
+                return redirect()->back()->with('not_permitted', 'The deposit balance is '.number_format(max(0, $available), 0, '.', ' ').' XAF.');
+            }
         }
         if (! isset($data['payment_note'])) {
             $data['payment_note'] = '';

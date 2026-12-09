@@ -64,6 +64,7 @@
                 <div class="pay-choice" id="payMethods">
                     <button type="button" class="pay-method is-on" data-id="1">Cash<small>Submit</small></button>
                     <button type="button" class="pay-method" data-id="8">MoMo / OM<small>Ask the client to confirm</small></button>
+                    <button type="button" class="pay-method" data-id="6">Deposit<small>Pay from their balance</small></button>
                 </div>
                 <div class="pay-choice" id="payModes">
                     <button type="button" class="pay-mode is-on" data-mode="full">Full amount<small>Pay everything due</small></button>
@@ -101,8 +102,9 @@
         $('#add-payment .pay-method').removeClass('is-on');
         $('#add-payment .pay-method[data-id="' + id + '"]').addClass('is-on');
         var momo = String(id) === '8';
+        var deposit = String(id) === '6';
         $('#add-payment .pay-send').text(momo ? 'Ask the client to confirm' : 'Submit');
-        $('#payHint').text(momo ? 'The bill stays unpaid until the client confirms.' : 'This records the cash payment.');
+        $('#payHint').text(momo ? 'The bill stays unpaid until the client confirms.' : (deposit ? 'This pays from the client deposit. Cash is not collected.' : 'This records the cash payment.'));
     }
     function setPayMode(mode) {
         $('#add-payment .pay-mode').removeClass('is-on');

@@ -1987,6 +1987,7 @@
                                             <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px;">
                                                 <button type="button" class="pos-pay-method" data-method="cash" style="min-height:52px;border:1px solid #d7deea;border-radius:14px;background:#fff;color:#0c1830;font-weight:700;">Cash<small style="display:block;color:#5c6b82;">Submit</small></button>
                                                 <button type="button" class="pos-pay-method is-on" data-method="momo" style="min-height:52px;border:1px solid #0c1830;border-radius:14px;background:#0c1830;color:#fff;font-weight:700;">MoMo / OM<small style="display:block;color:#e1b368;">Wait for the phone</small></button>
+                                                <button type="button" class="pos-pay-method" data-method="deposit" style="min-height:52px;border:1px solid #d7deea;border-radius:14px;background:#fff;color:#0c1830;font-weight:700;grid-column:1 / -1;">Deposit<small style="display:block;color:#5c6b82;">Pay from their balance</small></button>
                                             </div>
                                             <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px;">
                                                 <button type="button" id="pos-pay-full" style="min-height:52px;border:1px solid #0c1830;border-radius:14px;background:#0c1830;color:#fff;font-weight:700;">Full amount<small style="display:block;color:#e1b368;">Pay everything due</small></button>
@@ -3975,6 +3976,15 @@
                 }
                 $('#momo-collect').modal('hide');
                 submitPosSale(1, charge);
+                return;
+            }
+            if (method === 'deposit') {
+                if (!(charge > 0)) {
+                    alert('Enter the amount to take from the deposit.');
+                    return;
+                }
+                $('#momo-collect').modal('hide');
+                submitPosSale(6, charge);
                 return;
             }
             if (!(charge >= 100)) {

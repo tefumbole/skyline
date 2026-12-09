@@ -1662,6 +1662,18 @@ class ReportController extends Controller
         return view('report.purchase_report',compact('product_id', 'variant_id', 'product_name', 'product_qty', 'start_date', 'end_date', 'lims_warehouse_list', 'warehouse_id'));
     }
 
+    protected function showPrintPage($view, array $data, $fileName)
+    {
+        $data['sendStatus'] = null;
+        $phone = trim((string) request()->input('send_phone'));
+        if ($phone !== '') {
+            $paper = (isset($data['print']) && $data['print'] === 'thermal') ? 'thermal' : 'a4';
+            $data['sendStatus'] = app(\App\Support\SendReportPdf::class)->send($view, $data, $phone, $fileName, $paper);
+        }
+
+        return view($view, $data);
+    }
+
     public function salesByDate(Request $request)
     {
         if (! $this->allowsReport(['sale-report', 'sale_report', 'daily-sale', 'daily_sale'])) {
@@ -1733,9 +1745,9 @@ class ReportController extends Controller
         }
         $print = (string) $request->input('print');
         if ($picked && in_array($print, ['letter', 'thermal'], true)) {
-            return view('report.sales_print', compact(
+            return $this->showPrintPage('report.sales_print', compact(
                 'products', 'total', 'qty_total', 'cash', 'momo', 'due', 'start_date', 'end_date', 'range', 'heading', 'period', 'print'
-            ));
+            ), 'sales-report.pdf');
         }
 
         return view('report.sales_by_date', compact(
@@ -2000,14 +2012,14 @@ class ReportController extends Controller
                 $lines[] = [$row['name'], number_format($row['amount'], 0, '.', ','), $row['orders'], implode(', ', $bits)];
             }
 
-            return view('report.summary_print', [
+            return $this->showPrintPage('report.summary_print', [
                 'print' => $print,
                 'heading' => $heading,
                 'period' => $period,
                 'columns' => ['Customer', 'Spent', 'Visits', 'Items'],
                 'lines' => $lines,
                 'back' => route('report.customers', ['range' => $range]),
-            ]);
+            ], 'customer-report.pdf');
         }
 
         return view('report.customer_summary', compact('customers', 'range', 'heading', 'period', 'start_date', 'end_date'));
@@ -2085,14 +2097,14 @@ class ReportController extends Controller
                 }
             }
 
-            return view('report.summary_print', [
+            return $this->showPrintPage('report.summary_print', [
                 'print' => $print,
                 'heading' => $heading,
                 'period' => $period,
                 'columns' => ['Name', 'Orders', 'Worth', 'Customers'],
                 'lines' => $lines,
                 'back' => route('report.staff', ['range' => $range]),
-            ]);
+            ], 'staff-report.pdf');
         }
 
         return view('report.staff_summary', compact('sections', 'range', 'heading', 'period'));
@@ -2210,14 +2222,14 @@ class ReportController extends Controller
                 ];
             }
 
-            return view('report.summary_print', [
+            return $this->showPrintPage('report.summary_print', [
                 'print' => $print,
                 'heading' => $heading,
                 'period' => '',
                 'columns' => ['Name', 'Collected', 'Cash', 'MoMo / OM'],
                 'lines' => $lines,
                 'back' => route('report.payments', ['range' => $range]),
-            ]);
+            ], 'payments-report.pdf');
         }
 
         return view('report.payment_summary', compact('rows', 'cards', 'range', 'heading'));
@@ -2494,14 +2506,14 @@ class ReportController extends Controller
                 ];
             }
 
-            return view('report.summary_print', [
+            return $this->showPrintPage('report.summary_print', [
                 'print' => $print,
                 'heading' => $heading,
                 'period' => $period,
                 'columns' => ['Dish', 'Delivered', 'Avg to accept', 'Avg to deliver'],
                 'lines' => $printLines,
                 'back' => route('report.orderLifecycle', ['range' => $range]),
-            ]);
+            ], 'order-lifecycle.pdf');
         }
 
         return view('report.order_lifecycle', compact('products', 'lines', 'range', 'heading', 'period'));
@@ -2530,14 +2542,14 @@ class ReportController extends Controller
                 ];
             }
 
-            return view('report.summary_print', [
+            return $this->showPrintPage('report.summary_print', [
                 'print' => $print,
                 'heading' => $heading,
                 'period' => $period,
                 'columns' => ['Table', 'Sold', 'Paid', 'Pending', 'Bills'],
                 'lines' => $lines,
                 'back' => route('report.tables', ['range' => $range]),
-            ]);
+            ], 'table-report.pdf');
         }
 
         return view('report.table_summary', [

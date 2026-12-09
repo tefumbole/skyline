@@ -6,7 +6,7 @@
     <style>
         * { box-sizing: border-box; }
         body { margin: 0; color: #1a1a1a; font-family: Helvetica, Arial, sans-serif; background: #fff; }
-        .toolbar { display: flex; gap: 8px; padding: 10px 12px; }
+        .toolbar { display: flex; gap: 8px; padding: 10px 12px; flex-wrap: wrap; align-items: center; }
         .toolbar a, .toolbar button {
             display: inline-flex; align-items: center; min-height: 40px; padding: 8px 16px; border: 0; border-radius: 8px;
             background: #0c1830; color: #fff; font-weight: 700; cursor: pointer; text-decoration: none; font-size: 14px;
@@ -35,10 +35,13 @@
 </head>
 <body>
     @php $lh = \App\Support\Letterhead::viewVars(); @endphp
+    @if(empty($sending))
     <div class="toolbar">
         <a href="{{ $back }}">Back</a>
         <button type="button" onclick="window.print()">Print or save PDF</button>
+        @include('report.partials.send_pdf')
     </div>
+    @endif
     <div class="sheet">
         @if (! empty($lh['quotationHeaderUrl']))
             <img class="letter-header" src="{{ $lh['quotationHeaderUrl'] }}" alt="">

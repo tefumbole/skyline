@@ -22,7 +22,7 @@
     <script>
         $("ul#account").siblings('a').attr('aria-expanded', 'true');
         $("ul#account").addClass("show");
-        $("#bank-statements-menu").addClass("active");
+        $("#bank-menu").addClass("active");
     </script>
     <form class="bnk-form no-print" method="get" action="{{ route('banks.statements') }}">
         <div>

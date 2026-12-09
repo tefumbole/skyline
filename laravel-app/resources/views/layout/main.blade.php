@@ -2818,16 +2818,14 @@
                                 <ul id="account" class="collapse list-unstyled ">
                                     <li id="chart-of-account-menu"><a href="{{ route('accounts.chart') }}">Chart of Account</a></li>
                                     <li id="bank-menu"><a href="{{ route('banks.index') }}">Banks</a></li>
-                                    <li id="bank-statements-menu"><a href="{{ route('banks.statements') }}">Statements</a></li>
                                     @if($index_permission_active || $showChart)
                                         <li id="account-list-menu"><a href="{{route('accounts.index')}}">{{trans('file.Account List')}}</a></li>
-                                        <li><a id="add-account" href="">{{trans('file.Add Account')}}</a></li>
                                     @endif
                                     @if($money_transfer_permission_active)
                                         <li id="money-transfer-menu"><a href="{{route('money-transfers.index')}}">{{trans('file.Money Transfer')}}</a></li>
                                     @endif
                                     @if($account_statement_permission_active)
-                                        <li id="account-statement-menu"><a id="account-statement" href="">{{trans('file.Account Statement')}}</a></li>
+                                        <li id="account-statement-menu"><a id="account-statement" href="#" data-toggle="modal" data-target="#account-statement-modal">{{trans('file.Account Statement')}}</a></li>
                                     @endif
                                     @if($balance_sheet_permission_active || $showChart)
                                         <li id="balance-sheet-menu"><a href="{{route('accounts.balancesheet')}}">{{trans('file.Balance Sheet')}}</a></li>
@@ -4430,6 +4428,7 @@
                   'bank-menu': 'dripicons-wallet',
                   'bank-statements-menu': 'dripicons-document',
                   'account-list-menu': 'dripicons-view-list',
+                  'account-statement-menu': 'dripicons-document',
                   'money-transfer-menu': 'dripicons-swap',
                   'balance-sheet-menu': 'dripicons-scale',
                   'income-statement-menu': 'dripicons-graph-line'
@@ -4548,7 +4547,10 @@
                       });
                       if (modalTarget) {
                           $tab.attr('data-toggle', 'modal').attr('data-target', modalTarget);
-                          $tab.on('click', function (e) { e.preventDefault(); });
+                          $tab.on('click', function (e) {
+                              e.preventDefault();
+                              $(modalTarget).modal('show');
+                          });
                       }
                       if ($form.length && tabHref === '#') {
                           $tab.on('click', function (e) {

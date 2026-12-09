@@ -1223,11 +1223,11 @@ Route::group(['middleware' => ['auth', 'active', 'intern.compliance']], function
 	Route::post('report/daily_sale/{year}/{month}', 'ReportController@dailySaleByWarehouse')->name('report.dailySaleByWarehouse');
 	Route::get('report/yearly_sale', 'ReportController@yearlySale')->name('report.yearlySale');
 	Route::get('report/daily-summary/{year?}/{month?}', 'ReportController@dailySummary')->name('report.dailySummary');
-	Route::get('report/order-lifecycle', 'ReportController@orderLifecycle')->name('report.orderLifecycle');
-	Route::get('report/tables', 'ReportController@tableSummary')->name('report.tables');
-	Route::get('report/customers', 'ReportController@customerSummary')->name('report.customers');
-	Route::get('report/staff', 'ReportController@staffSummary')->name('report.staff');
-	Route::get('report/payments', 'ReportController@paymentSummary')->name('report.payments');
+	Route::match(['get', 'post'], 'report/order-lifecycle', 'ReportController@orderLifecycle')->name('report.orderLifecycle');
+	Route::match(['get', 'post'], 'report/tables', 'ReportController@tableSummary')->name('report.tables');
+	Route::match(['get', 'post'], 'report/customers', 'ReportController@customerSummary')->name('report.customers');
+	Route::match(['get', 'post'], 'report/staff', 'ReportController@staffSummary')->name('report.staff');
+	Route::match(['get', 'post'], 'report/payments', 'ReportController@paymentSummary')->name('report.payments');
 	Route::get('report/monthly_sale/{year}', 'ReportController@monthlySale');
 	Route::post('report/monthly_sale/{year}', 'ReportController@monthlySaleByWarehouse')->name('report.monthlySaleByWarehouse');
 	Route::get('report/daily_purchase/{year}/{month}', 'ReportController@dailyPurchase');
@@ -1242,7 +1242,7 @@ Route::group(['middleware' => ['auth', 'active', 'intern.compliance']], function
 	Route::post('report/product_report_data', 'ReportController@productReportData');
 	Route::post('report/category_report_data', 'ReportController@categoryReportData')->name('report.category.data');
 	Route::post('report/purchase', 'ReportController@purchaseReport')->name('report.purchase');
-	Route::get('report/sales', 'ReportController@salesByDate')->name('report.sales');
+	Route::match(['get', 'post'], 'report/sales', 'ReportController@salesByDate')->name('report.sales');
 	Route::post('report/sale_report', 'ReportController@saleReport')->name('report.sale');
 	Route::post('report/payment_report_by_date', 'ReportController@paymentReportByDate')->name('report.paymentByDate');
 	Route::post('report/warehouse_report', 'ReportController@warehouseReport')->name('report.warehouse');
@@ -1369,9 +1369,9 @@ Route::group(['middleware' => ['auth', 'active', 'intern.compliance']], function
 	Route::get('banks/{bank}', 'BankController@show')->name('banks.show');
 	Route::post('banks/{bank}/movements', 'BankController@storeMovement')->name('banks.movements.store');
 	Route::get('accounts/balancesheet', 'AccountsController@balanceSheet')->name('accounts.balancesheet');
-	Route::get('accounts/balancesheet/print', 'AccountsController@balanceSheetPrint')->name('accounts.balancesheet.print');
+	Route::match(['get', 'post'], 'accounts/balancesheet/print', 'AccountsController@balanceSheetPrint')->name('accounts.balancesheet.print');
 	Route::get('accounts/income', 'AccountsController@incomeStatement')->name('accounts.income');
-	Route::get('accounts/income/print', 'AccountsController@incomeStatementPrint')->name('accounts.income.print');
+	Route::match(['get', 'post'], 'accounts/income/print', 'AccountsController@incomeStatementPrint')->name('accounts.income.print');
 	Route::post('accounts/account-statement', 'AccountsController@accountStatement')->name('accounts.statement');
 	Route::resource('accounts', 'AccountsController');
 	Route::resource('money-transfers', 'MoneyTransferController');
@@ -1643,7 +1643,7 @@ Route::group(['middleware' => ['auth', 'active', 'intern.compliance']], function
 
     Route::get('payment/index', 'PaymentController@index')->name('payment.index');
     Route::get('payment/collected', 'PaymentController@collected')->name('payment.collected');
-    Route::get('payment/transactions', 'PaymentController@transactions')->name('payment.transactions');
+    Route::match(['get', 'post'], 'payment/transactions', 'PaymentController@transactions')->name('payment.transactions');
     Route::get('payment/receipt/{token}', 'PaymentController@receipt')->where('token', '[A-Fa-f0-9]{16}')->name('payment.receipt');
     Route::get('payment/client/{customer}/bill', 'PaymentController@clientBill')->where('customer', '[0-9]+')->name('payment.client-bill');
     Route::post('payment/client-pay', 'PaymentController@payClient')->name('payment.client-pay');

@@ -192,8 +192,14 @@ class AccountsController extends Controller
         $sheet = app(\App\Support\OhadaStatements::class)->balanceSheet();
         $asOf = date('j F Y');
         $back = route('accounts.balancesheet');
+        $data = compact('sheet', 'asOf', 'back');
+        $data['sendStatus'] = null;
+        $phone = trim((string) request()->input('send_phone'));
+        if ($phone !== '') {
+            $data['sendStatus'] = app(\App\Support\SendReportPdf::class)->send('account.statement_print', $data, $phone, 'balance-sheet.pdf');
+        }
 
-        return view('account.statement_print', compact('sheet', 'asOf', 'back'));
+        return view('account.statement_print', $data);
     }
 
     public function incomeStatement()
@@ -215,8 +221,14 @@ class AccountsController extends Controller
         $sheet = app(\App\Support\OhadaStatements::class)->incomeStatement();
         $asOf = date('j F Y');
         $back = route('accounts.income');
+        $data = compact('sheet', 'asOf', 'back');
+        $data['sendStatus'] = null;
+        $phone = trim((string) request()->input('send_phone'));
+        if ($phone !== '') {
+            $data['sendStatus'] = app(\App\Support\SendReportPdf::class)->send('account.statement_print', $data, $phone, 'income-statement.pdf');
+        }
 
-        return view('account.statement_print', compact('sheet', 'asOf', 'back'));
+        return view('account.statement_print', $data);
     }
 
     private function canSeeBooks()

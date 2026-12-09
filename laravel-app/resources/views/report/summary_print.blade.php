@@ -10,7 +10,7 @@
     @endphp
     <style>
         body { margin: 0; color: #1a1a1a; font-family: Helvetica, Arial, sans-serif; }
-        .toolbar { display: flex; gap: 8px; padding: 10px; }
+        .toolbar { display: flex; gap: 8px; padding: 10px; flex-wrap: wrap; align-items: center; }
         .toolbar a, .toolbar button { min-height: 40px; padding: 8px 16px; border-radius: 8px; border: 0; background: #0c1830; color: #fff; font-weight: 700; text-decoration: none; }
         .toolbar a { background: #fff; color: #0c1830; border: 1px solid #0c1830; }
         table { width: 100%; border-collapse: collapse; }
@@ -34,10 +34,13 @@
     </style>
 </head>
 <body>
+    @if(empty($sending))
     <div class="toolbar">
         <a href="{{ $back }}">Back</a>
         <button type="button" onclick="window.print()">Print</button>
+        @include('report.partials.send_pdf')
     </div>
+    @endif
     <div class="sheet">
         @if ($letter)
             @if (! empty($lh['quotationHeaderUrl']))

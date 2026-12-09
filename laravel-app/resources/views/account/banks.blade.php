@@ -37,7 +37,7 @@
     <div class="bnk-card">
         <div class="bnk-head">
             <h2>Banks</h2>
-            <p>{{ $banks->count() }} {{ $banks->count() === 1 ? 'bank' : 'banks' }}</p>
+            <button type="button" data-toggle="modal" data-target="#bank-modal" style="border:0;border-radius:999px;background:#e1b368;color:#0c1830;font-weight:800;font-size:12px;padding:6px 12px;white-space:nowrap;cursor:pointer">Add bank</button>
         </div>
         <div class="table-responsive">
             <table>
@@ -82,7 +82,7 @@
                             </td>
                         </tr>
                     @empty
-                        <tr><td colspan="5">No bank yet. Add the first one below.</td></tr>
+                        <tr><td colspan="5">No bank yet. Use Add bank to record the first one.</td></tr>
                     @endforelse
                 </tbody>
             </table>
@@ -116,36 +116,42 @@
         </div>
         <p class="note">Sales and withdrawals already posted to these accounts stay on the chart. They show here until you record them on a bank statement.</p>
     </div>
-    <form class="bnk-card" method="post" action="{{ route('banks.store') }}">
-        @csrf
-        <div class="bnk-head"><h2>Add a bank</h2></div>
-        <div class="bnk-form">
-            <div>
-                <label>Name</label>
-                <input type="text" name="name" required placeholder="Afriland, UBA, Ecobank">
-            </div>
-            <div>
-                <label>Account number</label>
-                <input type="text" name="account_number" placeholder="Optional">
-            </div>
-            <div>
-                <label>Chart account</label>
-                <select name="chart_account_no">
-                    @foreach($cashCodes as $code => $label)
-                        <option value="{{ $code }}" {{ $code === '521' ? 'selected' : '' }}>{{ $code }} · {{ $label }}</option>
-                    @endforeach
-                </select>
-            </div>
-            <div>
-                <label>Opening balance (XAF)</label>
-                <input type="number" name="opening_balance" min="0" step="1" placeholder="0">
-            </div>
-            <div>
-                <label>&nbsp;</label>
-                <button type="submit">Save bank</button>
+    <div id="bank-modal" tabindex="-1" role="dialog" aria-hidden="true" class="modal fade text-left">
+        <div role="document" class="modal-dialog">
+            <div class="modal-content">
+                <form method="post" action="{{ route('banks.store') }}">
+                    @csrf
+                    <div class="modal-header">
+                        <h5 class="modal-title">Add bank</h5>
+                        <button type="button" data-dismiss="modal" aria-label="Close" class="close"><span aria-hidden="true"><i class="dripicons-cross"></i></span></button>
+                    </div>
+                    <div class="modal-body">
+                        <div class="form-group">
+                            <label>Name *</label>
+                            <input type="text" name="name" required class="form-control" placeholder="Afriland, UBA, Ecobank">
+                        </div>
+                        <div class="form-group">
+                            <label>Account number</label>
+                            <input type="text" name="account_number" class="form-control" placeholder="Optional">
+                        </div>
+                        <div class="form-group">
+                            <label>Chart account</label>
+                            <select name="chart_account_no" class="form-control">
+                                @foreach($cashCodes as $code => $label)
+                                    <option value="{{ $code }}" {{ $code === '521' ? 'selected' : '' }}>{{ $code }} · {{ $label }}</option>
+                                @endforeach
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label>Opening balance (XAF)</label>
+                            <input type="number" name="opening_balance" min="0" step="1" class="form-control" placeholder="0">
+                        </div>
+                        <p class="text-muted">An opening balance debits the chart account above and credits 101 Share capital.</p>
+                        <button type="submit" class="btn btn-primary">Save bank</button>
+                    </div>
+                </form>
             </div>
         </div>
-        <p class="note">An opening balance debits the chart account above and credits 101 Share capital.</p>
-    </form>
+    </div>
 </section>
 @endsection

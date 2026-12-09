@@ -27,7 +27,7 @@
     <script>
         $("ul#account").siblings('a').attr('aria-expanded', 'true');
         $("ul#account").addClass("show");
-        $("#bank-statements-menu").addClass("active");
+        $("#bank-menu").addClass("active");
     </script>
     @if(session('message'))<div class="alert alert-success no-print">{{ session('message') }}</div>@endif
     @if(session('not_permitted'))<div class="alert alert-danger no-print">{{ session('not_permitted') }}</div>@endif

@@ -139,14 +139,22 @@ class PaymentController extends Controller
                 );
             }
 
-            return view('report.summary_print', array(
+            $data = array(
                 'print' => $print,
                 'heading' => 'Transactions',
                 'period' => 'Mobile Money',
                 'columns' => array('When', 'Type', 'Amount', 'Done by', 'Number', 'Requested by', 'Status', 'Note'),
                 'lines' => $lines,
                 'back' => route('payment.transactions'),
-            ));
+                'sendStatus' => null,
+            );
+            $phone = trim((string) $request->input('send_phone'));
+            if ($phone !== '') {
+                $paper = $print === 'thermal' ? 'thermal' : 'a4';
+                $data['sendStatus'] = app(\App\Support\SendReportPdf::class)->send('report.summary_print', $data, $phone, 'transactions.pdf', $paper);
+            }
+
+            return view('report.summary_print', $data);
         }
 
         return view('payment.transactions', compact('rows'));

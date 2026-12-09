@@ -1305,9 +1305,6 @@ class PayoutController extends Controller
         if ($deny = $this->blockedMoney($requester.' '.$note, $lines, url()->previous())) {
             return $deny;
         }
-        if (\App\Support\BlockedParty::staffPhone($requesterPhone)) {
-            return back()->withInput()->with('not_permitted', 'Staff WhatsApp numbers cannot be used on this form.');
-        }
         $confirmed = \App\Support\PayoutOtp::confirm($request, $requesterPhone);
         if ($confirmed !== true) {
             $posted = preg_replace('/\D/', '', (string) $request->input('payout_otp', ''));

@@ -173,25 +173,31 @@ class AccountsController extends Controller
         return redirect('accounts')->with('message', 'Account updated successfully');
     }
 
-    public function balanceSheet()
+    public function balanceSheet(Request $request)
     {
         if (! $this->canSeeBooks()) {
             return redirect()->back()->with('not_permitted', 'Sorry! You are not allowed to access this module');
         }
-        $sheet = app(\App\Support\OhadaStatements::class)->balanceSheet();
-        $asOf = date('j F Y');
+        $window = $this->statementWindow($request, 'balance');
+        $sheet = $window['picked']
+            ? app(\App\Support\OhadaStatements::class)->balanceSheet($window['until'])
+            : null;
 
-        return view('account.balance_sheet', compact('sheet', 'asOf'));
+        return view('account.balance_sheet', array_merge($window, array('sheet' => $sheet)));
     }
 
-    public function balanceSheetPrint()
+    public function balanceSheetPrint(Request $request)
     {
         if (! $this->canSeeBooks()) {
             return redirect()->back()->with('not_permitted', 'Sorry! You are not allowed to access this module');
         }
-        $sheet = app(\App\Support\OhadaStatements::class)->balanceSheet();
-        $asOf = date('j F Y');
-        $back = route('accounts.balancesheet');
+        $window = $this->statementWindow($request, 'balance');
+        if (! $window['picked']) {
+            return redirect()->route('accounts.balancesheet', array('range' => 'custom'));
+        }
+        $sheet = app(\App\Support\OhadaStatements::class)->balanceSheet($window['until']);
+        $asOf = $window['asOf'];
+        $back = route('accounts.balancesheet', $window['query']);
         $data = compact('sheet', 'asOf', 'back');
         $data['sendStatus'] = null;
         $phone = trim((string) request()->input('send_phone'));
@@ -202,25 +208,31 @@ class AccountsController extends Controller
         return view('account.statement_print', $data);
     }
 
-    public function incomeStatement()
+    public function incomeStatement(Request $request)
     {
         if (! $this->canSeeBooks()) {
             return redirect()->back()->with('not_permitted', 'Sorry! You are not allowed to access this module');
         }
-        $sheet = app(\App\Support\OhadaStatements::class)->incomeStatement();
-        $asOf = date('j F Y');
+        $window = $this->statementWindow($request, 'income');
+        $sheet = $window['picked']
+            ? app(\App\Support\OhadaStatements::class)->incomeStatement($window['from'], $window['until'])
+            : null;
 
-        return view('account.income_statement', compact('sheet', 'asOf'));
+        return view('account.income_statement', array_merge($window, array('sheet' => $sheet)));
     }
 
-    public function incomeStatementPrint()
+    public function incomeStatementPrint(Request $request)
     {
         if (! $this->canSeeBooks()) {
             return redirect()->back()->with('not_permitted', 'Sorry! You are not allowed to access this module');
         }
-        $sheet = app(\App\Support\OhadaStatements::class)->incomeStatement();
-        $asOf = date('j F Y');
-        $back = route('accounts.income');
+        $window = $this->statementWindow($request, 'income');
+        if (! $window['picked']) {
+            return redirect()->route('accounts.income', array('range' => 'custom'));
+        }
+        $sheet = app(\App\Support\OhadaStatements::class)->incomeStatement($window['from'], $window['until']);
+        $asOf = $window['asOf'];
+        $back = route('accounts.income', $window['query']);
         $data = compact('sheet', 'asOf', 'back');
         $data['sendStatus'] = null;
         $phone = trim((string) request()->input('send_phone'));
@@ -229,6 +241,97 @@ class AccountsController extends Controller
         }
 
         return view('account.statement_print', $data);
+    }
+
+    private function statementWindow(Request $request, $kind)
+    {
+        $now = \Carbon\Carbon::now('Africa/Douala');
+        $range = (string) $request->input('range', $kind === 'income' ? 'month' : 'year');
+        $allowed = $kind === 'income' ? array('month', 'last', 'custom') : array('year', 'last', 'custom');
+        if (! in_array($range, $allowed, true)) {
+            $range = $allowed[0];
+        }
+        $picked = true;
+        $start = null;
+        $end = null;
+        if ($kind === 'income' && $range === 'last') {
+            $start = $now->copy()->subMonth()->startOfMonth();
+            $end = $now->copy()->subMonth()->endOfMonth();
+            $asOf = 'Last month · '.$start->format('F Y');
+        } elseif ($kind === 'income' && $range === 'custom') {
+            $startDate = $this->bookDate($request->input('start_date'));
+            $endDate = $this->bookDate($request->input('end_date'));
+            if ($startDate === '' || $endDate === '') {
+                $picked = false;
+                $asOf = 'Custom period';
+            } else {
+                if ($endDate < $startDate) {
+                    $swap = $startDate;
+                    $startDate = $endDate;
+                    $endDate = $swap;
+                }
+                $start = \Carbon\Carbon::parse($startDate, 'Africa/Douala')->startOfDay();
+                $end = \Carbon\Carbon::parse($endDate, 'Africa/Douala')->endOfDay();
+                $asOf = $start->format('j M Y').' – '.$end->format('j M Y');
+            }
+        } elseif ($kind === 'income') {
+            $range = 'month';
+            $start = $now->copy()->startOfMonth();
+            $end = $now->copy()->endOfMonth();
+            $asOf = 'This month · '.$start->format('F Y');
+        } elseif ($range === 'last') {
+            $end = $now->copy()->subYear()->endOfYear();
+            $asOf = 'Last year · as at '.$end->format('j F Y');
+        } elseif ($range === 'custom') {
+            $endDate = $this->bookDate($request->input('end_date'));
+            if ($endDate === '') {
+                $picked = false;
+                $asOf = 'Custom date';
+            } else {
+                $end = \Carbon\Carbon::parse($endDate, 'Africa/Douala')->endOfDay();
+                $asOf = 'As at '.$end->format('j F Y');
+            }
+        } else {
+            $range = 'year';
+            $end = $now->copy()->endOfDay();
+            $asOf = 'This year · as at '.$end->format('j F Y');
+        }
+        $query = array('range' => $range);
+        if ($start) {
+            $query['start_date'] = $start->toDateString();
+        }
+        if ($end) {
+            $query['end_date'] = $end->toDateString();
+        }
+
+        return array(
+            'range' => $range,
+            'kind' => $kind,
+            'picked' => $picked,
+            'asOf' => $asOf,
+            'start_date' => $start ? $start->toDateString() : $this->bookDate($request->input('start_date')),
+            'end_date' => $end ? $end->toDateString() : $this->bookDate($request->input('end_date')),
+            'from' => $start ? $this->sqlBound($start) : null,
+            'until' => $end ? $this->sqlBound($end) : null,
+            'query' => $query,
+        );
+    }
+
+    private function bookDate($value)
+    {
+        $value = trim((string) $value);
+        if (! preg_match('/^\d{4}-\d{2}-\d{2}$/', $value)) {
+            return '';
+        }
+
+        return $value;
+    }
+
+    private function sqlBound($moment)
+    {
+        $zone = config('app.timezone') ?: 'UTC';
+
+        return $moment->copy()->timezone($zone)->format('Y-m-d H:i:s');
     }
 
     private function canSeeBooks()

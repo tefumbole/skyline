@@ -15,9 +15,9 @@ class OhadaStatements
         $this->chart = $chart;
     }
 
-    public function balanceSheet()
+    public function balanceSheet($until = null)
     {
-        $map = $this->load();
+        $map = $this->load(null, $until);
         $land = $this->asset($map, array('221', '231'));
         $furniture = $this->asset($map, array('244'));
         $kitchen = $this->asset($map, array('241'));
@@ -154,9 +154,9 @@ class OhadaStatements
         );
     }
 
-    public function incomeStatement()
+    public function incomeStatement($from = null, $until = null)
     {
-        $map = $this->load();
+        $map = $this->load($from, $until);
         $salesCodes = array();
         foreach ($map as $code => $item) {
             if ($item['class'] === '7' && $code !== '771') {
@@ -175,12 +175,7 @@ class OhadaStatements
             $sales = round($sales + $amount, 2);
         }
         $purchases = $this->charge($map, array('601'));
-        $closingStock = 0.0;
-        foreach (array('311', '312', '331') as $code) {
-            if (isset($map[$code])) {
-                $closingStock = round($closingStock + $map[$code]['debit'], 2);
-            }
-        }
+        $closingStock = $this->stockOnHand($until);
         $gross = round($sales - $purchases, 2);
 
         $named = array(
@@ -268,14 +263,16 @@ class OhadaStatements
         );
     }
 
-    protected function load()
+    protected function load($from = null, $until = null)
     {
         $this->chart->ensure();
         $this->used = array();
+        $signed = $this->signedBalances($from, $until);
         $map = array();
         foreach ($this->chart->catalog() as $row) {
-            $balance = round((float) Account::where('account_no', $row['code'])->value('total_balance'), 2);
-            $map[(string) $row['code']] = array(
+            $code = (string) $row['code'];
+            $balance = isset($signed[$code]) ? $signed[$code] : 0.0;
+            $map[$code] = array(
                 'name' => $row['name'],
                 'class' => (string) $row['class'],
                 'debit' => $this->debitPosition($row, $balance),
@@ -283,6 +280,45 @@ class OhadaStatements
         }
 
         return $map;
+    }
+
+    protected function stockOnHand($until)
+    {
+        $signed = $this->signedBalances(null, $until);
+        $sum = 0.0;
+        foreach (array('311', '312', '331') as $code) {
+            $balance = isset($signed[$code]) ? $signed[$code] : 0.0;
+            $sum = round($sum + $balance, 2);
+        }
+
+        return $sum;
+    }
+
+    protected function signedBalances($from, $until)
+    {
+        if (! \Schema::hasTable('account_entries')) {
+            $signed = array();
+            foreach (Account::get(array('account_no', 'total_balance')) as $account) {
+                $signed[(string) $account->account_no] = round((float) $account->total_balance, 2);
+            }
+
+            return $signed;
+        }
+        $query = \DB::table('account_entries')
+            ->selectRaw('account_no, SUM(CASE WHEN direction = "in" THEN amount ELSE -amount END) as bal')
+            ->groupBy('account_no');
+        if ($from) {
+            $query->where('created_at', '>=', $from);
+        }
+        if ($until) {
+            $query->where('created_at', '<=', $until);
+        }
+        $signed = array();
+        foreach ($query->get() as $row) {
+            $signed[(string) $row->account_no] = round((float) $row->bal, 2);
+        }
+
+        return $signed;
     }
 
     protected function result($map)

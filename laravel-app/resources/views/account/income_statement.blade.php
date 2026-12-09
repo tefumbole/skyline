@@ -28,9 +28,16 @@
     <div class="oh-card">
         <div class="oh-head">
             <h2>Income statement</h2>
-            <a href="{{ route('accounts.income.print') }}" target="_blank">Print or save PDF</a>
+            @if($picked)
+                <a href="{{ route('accounts.income.print', $query) }}" target="_blank">Print or save PDF</a>
+            @endif
         </div>
-        @include('account.partials.ohada_body')
+        @include('account.partials.period_bar')
+        @if($picked)
+            @include('account.partials.ohada_body')
+        @else
+            <p class="oh-wait">Choose the start and end of the period.</p>
+        @endif
     </div>
 </section>
 @endsection

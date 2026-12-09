@@ -9,7 +9,7 @@
         .oh-sheet tr.grand td { background: #0c1830; color: #fff; font-weight: 800; }
         .oh-sheet tr.section td { background: #0c1830; color: #e1b368; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; }
     </style>
-    <p class="oh-kicker">{{ $sheet['ohada'] }} · au {{ $asOf }} · XAF</p>
+    <p class="oh-kicker">{{ $sheet['ohada'] }} · {{ $asOf }} · XAF</p>
     @if($sheet['kind'] === 'balance')
         <p class="oh-result">Net profit {{ number_format((float) $sheet['result'], 0, '.', ' ') }} · Assets {{ number_format((float) $sheet['actif_total'], 0, '.', ' ') }} · Equity and liabilities {{ number_format((float) $sheet['passif_total'], 0, '.', ' ') }}</p>
     @else

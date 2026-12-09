@@ -22,6 +22,8 @@
         .product-modern .product-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
         .product-modern .product-head h3 { margin: 0; font-weight: 700; color: #1b2a4a; }
         .product-modern .product-actions .btn { border-radius: 10px; font-weight: 600; margin-right: 8px; margin-bottom: 8px; }
+        .product-modern .bulk-price { display: inline-flex; align-items: center; gap: 8px; margin-right: 8px; margin-bottom: 8px; }
+        .product-modern .bulk-price .form-control { width: 150px; min-height: 36px; }
         .product-modern .table-responsive { border: 1px solid #d0d5dd; border-radius: 12px; }
         .product-modern table.dataTable { margin: 0 !important; }
         .product-modern table thead th { background: #f8fafc; border-bottom: 1px solid #d0d5dd !important; color: #344054; font-size: 13px; }
@@ -61,10 +63,20 @@
                 <p class="w2k-product-list-hint">Products in <strong>{{ $filterCategory->name }}</strong>, including its subcategories. <a href="{{ url('products') }}">Show all products</a></p>
             @endif
             @if(empty($cothBoard))
+            @if((int) Auth::user()->role_id === 9)
+            <p class="w2k-product-list-hint">Click a selling price or a purchase price to change it. Tick products, enter one selling price, and apply it to all of them.</p>
+            @else
             <p class="w2k-product-list-hint">Click a product photo, then paste an image. Click a name, quantity, price, cost, brand, category, or unit to change it. Press Enter or click away to save.</p>
+            @endif
             @endif
         </div>
         <div class="product-actions">
+        @if((int) Auth::user()->role_id === 9 || Auth::user()->hasFullAdminAccess())
+            <span class="bulk-price">
+                <input type="number" id="bulk-selling-price" min="0" step="any" placeholder="Selling price" class="form-control">
+                <button type="button" id="bulk-price-apply" class="btn btn-primary">Set selling price</button>
+            </span>
+        @endif
         @if(empty($cothBoard))
         @if(in_array("products-add", $all_permission))
             <a href="{{route('products.create')}}" class="btn btn-info"><i class="dripicons-plus"></i> {{__('file.add_product')}}</a>
@@ -201,8 +213,13 @@
     var all_permission = <?php echo json_encode($all_permission) ?>;
     var user_verified = <?php echo json_encode(true) ?>;
     var is_admin_user = <?php echo json_encode(Auth::user()->hasFullAdminAccess() || (int) Auth::user()->role_id === 2) ?>;
+    var is_accountant = <?php echo json_encode((int) Auth::user()->role_id === 9) ?>;
     var can_manage_products = true || is_admin_user;
     var can_edit_products = all_permission.indexOf('products-edit') !== -1 || all_permission.indexOf('products-index') !== -1 || is_admin_user;
+    if (is_accountant && all_permission.indexOf('products-edit') === -1 && !is_admin_user) {
+        can_edit_products = false;
+    }
+    var can_edit_prices = can_edit_products || is_accountant;
     var can_inline_edit = can_edit_products;
     var productBrands = <?php echo json_encode($brands) ?>;
     var brandOptions = (productBrands || []).map(function (brand) { return { id: brand.id, label: brand.title }; });
@@ -397,13 +414,15 @@
                 $(row).attr('data-product', data['product']);
                 $(row).attr('data-imagedata', data['imagedata']);
                 $(row).attr('data-id', data['id']);
+                var $tds = $(row).children('td');
                 if (can_inline_edit) {
-                    var $tds = $(row).children('td');
                     $tds.eq(2).addClass('js-inline').attr({'data-field':'name','data-type':'text'});
                     $tds.eq(4).addClass('js-inline').attr({'data-field':'brand_id','data-type':'select','data-value': data.brand_id || ''});
                     $tds.eq(5).addClass('js-inline').attr({'data-field':'category_id','data-type':'select','data-value': data.category_id || ''});
                     $tds.eq(6).addClass('js-inline').attr({'data-field':'qty','data-type':'number'});
                     $tds.eq(7).addClass('js-inline').attr({'data-field':'unit_id','data-type':'select','data-value': data.unit_id || ''});
+                }
+                if (can_edit_prices) {
                     $tds.eq(8).addClass('js-inline').attr({'data-field':'price','data-type':'number'});
                     $tds.eq(9).addClass('js-inline').attr({'data-field':'cost','data-type':'number'});
                 }
@@ -436,7 +455,7 @@
             'columnDefs': [
                 {
                     "orderable": false,
-                    'targets': [0, 1, 9, 10, 11]
+                    'targets': [0, 1, 10, 11]
                 },
                 {
                     targets: 10,
@@ -601,6 +620,40 @@
 
     if(all_permission.indexOf("products-delete") == -1)
         $('.buttons-delete').addClass('d-none');
+
+    $('#bulk-price-apply').on('click', function () {
+        var price = $('#bulk-selling-price').val();
+        var ids = [];
+        $('#product-data-table tbody input.dt-checkboxes:checked').each(function () {
+            var id = $(this).closest('tr').data('id');
+            if (id) ids.push(id);
+        });
+        if (!ids.length) {
+            alert('Select at least one product.');
+            return;
+        }
+        if (price === '' || isNaN(price) || Number(price) < 0) {
+            alert('Enter a selling price.');
+            return;
+        }
+        $.ajax({
+            type: 'POST',
+            url: '{{ route('products.bulk-price') }}',
+            data: { ids: ids, price: price },
+            success: function (res) {
+                if (!res || !res.ok) {
+                    alert((res && res.message) ? res.message : 'The selling price was not saved.');
+                    return;
+                }
+                $('#product-data-table').DataTable().ajax.reload(null, false);
+            },
+            error: function (xhr) {
+                var message = 'The selling price was not saved.';
+                if (xhr.responseJSON && xhr.responseJSON.message) message = xhr.responseJSON.message;
+                alert(message);
+            }
+        });
+    });
 
     function inlineAttr(value) {
         return String(value == null ? '' : value)

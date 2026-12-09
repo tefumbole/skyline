@@ -30,7 +30,7 @@ class ProductController extends Controller
 {
     public function index(Request $request)
     {
-        if ($this->roleAllows('products-index')) {
+        if ($this->roleAllows('products-index') || $this->isAccountant()) {
             $role = Role::find(Auth::user()->role_id);
             $all_permission = [];
             if ($role) {
@@ -312,14 +312,13 @@ class ProductController extends Controller
 
     public function quickUpdate(Request $request)
     {
-        if (! $this->canEditProducts()) {
-            return response()->json(['message' => 'You are not allowed to edit products.'], 403);
-        }
-
         $field = $request->input('field');
         $allowed = ['name', 'qty', 'price', 'cost', 'brand_id', 'category_id', 'unit_id'];
         if (! in_array($field, $allowed, true)) {
             return response()->json(['message' => 'That field cannot be edited here.'], 422);
+        }
+        if (! $this->canEditProductField($field)) {
+            return response()->json(['message' => 'You are not allowed to edit products.'], 403);
         }
 
         $product = Product::where('is_active', true)->find($request->input('id'));
@@ -1307,8 +1306,30 @@ class ProductController extends Controller
         return 'Product deleted successfully!';
     }
 
+    public function bulkPrice(Request $request)
+    {
+        if (! $this->canEditProductField('price')) {
+            return response()->json(['ok' => false, 'message' => 'You are not allowed to edit the selling price.'], 403);
+        }
+        $price = $request->input('price');
+        if ($price === null || $price === '' || ! is_numeric($price) || (float) $price < 0) {
+            return response()->json(['ok' => false, 'message' => 'Enter a selling price.'], 422);
+        }
+        $ids = $request->input('ids', array());
+        if (! is_array($ids) || ! count($ids)) {
+            return response()->json(['ok' => false, 'message' => 'Select at least one product.'], 422);
+        }
+        $ids = array_values(array_unique(array_filter(array_map('intval', $ids))));
+        $updated = Product::where('is_active', true)->whereIn('id', $ids)->update(array('price' => $price + 0));
+
+        return response()->json(array('ok' => true, 'updated' => $updated));
+    }
+
     public function editBySelection(Request $request)
     {
+        if (! $this->canEditProductField('price') && ! $this->canEditProducts()) {
+            return redirect()->back()->with('not_permitted', 'Sorry! You are not allowed to access this module');
+        }
         if ($request->ids == null) {
             return redirect()->back()->with('not_permitted', 'Please select at least one product!');
         }
@@ -1598,6 +1619,28 @@ class ProductController extends Controller
         return '<img src="'.$imageUrl.'" style="width:80px;height:80px;object-fit:cover;border-radius:6px;background:#f6f1e7">';
     }
 
+    protected function isAccountant()
+    {
+        $user = Auth::user();
+        if (! $user) {
+            return false;
+        }
+        if ((int) $user->role_id === 9) {
+            return true;
+        }
+
+        return method_exists($user, 'roleName') && strcasecmp((string) $user->roleName(), 'Accountant') === 0;
+    }
+
+    protected function canEditProductField($field)
+    {
+        if (in_array($field, array('price', 'cost'), true) && $this->isAccountant()) {
+            return true;
+        }
+
+        return $this->canEditProducts();
+    }
+
     protected function canEditProducts()
     {
         $user = Auth::user();
@@ -1606,6 +1649,9 @@ class ProductController extends Controller
         }
         if ($user->hasFullAdminAccess() || (int) $user->role_id === 2) {
             return true;
+        }
+        if ($this->isAccountant()) {
+            return false;
         }
 
         return $this->roleAllows('products-edit') || $this->roleAllows('products-index');

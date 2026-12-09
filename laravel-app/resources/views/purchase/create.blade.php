@@ -2,7 +2,27 @@
 @if(session()->has('not_permitted'))
   <div class="alert alert-danger alert-dismissible text-center"><button type="button" class="close" data-dismiss="alert" aria-label="Close"><span aria-hidden="true">&times;</span></button>{{ session()->get('not_permitted') }}</div>
 @endif
-<section class="forms">
+<section class="forms purchase-modern">
+<style>
+    .purchase-modern { background: #f3f6fb; padding: 12px 8px 28px; }
+    .purchase-modern .card { border: 0; border-radius: 16px; box-shadow: 0 12px 32px rgba(12, 24, 48, .08); overflow: hidden; }
+    .purchase-modern .card-header { background: #0c1830; border: 0; padding: 16px 22px; }
+    .purchase-modern .card-header h4 { color: #e1b368; margin: 0; font-weight: 700; letter-spacing: .02em; }
+    .purchase-modern .card-body { padding: 22px; }
+    .purchase-modern .italic { color: #667085; }
+    .purchase-modern label { color: #344054; font-weight: 600; font-size: 13px; }
+    .purchase-modern .form-control, .purchase-modern .bootstrap-select > .dropdown-toggle { border: 1px solid #d0d5dd; border-radius: 10px; min-height: 40px; }
+    .purchase-modern h5 { color: #0c1830; font-weight: 700; }
+    .purchase-modern .table-responsive { border: 1px solid #e6e8ee; border-radius: 12px; }
+    .purchase-modern table.order-list { min-width: 1180px; margin-bottom: 0; }
+    .purchase-modern table.order-list thead th { background: #0c1830; color: #fff; font-size: 12px; font-weight: 600; white-space: nowrap; border: 0; }
+    .purchase-modern table.order-list td, .purchase-modern table.order-list tfoot th { vertical-align: middle; background: #fff; }
+    .purchase-modern table.order-list tfoot th { background: #f8fafc; }
+    .purchase-modern table.order-list .form-control { min-width: 92px; height: 36px; border-radius: 8px; }
+    .purchase-modern table.order-list input:disabled { background: #f2f4f7; color: #98a2b3; }
+    .purchase-modern #submit-btn { background: #0c1830; border: 1px solid #e1b368; color: #e1b368; border-radius: 999px; font-weight: 700; padding: 8px 22px; }
+    .purchase-modern #submit-btn:hover { background: #e1b368; color: #0c1830; }
+</style>
     <div class="container-fluid">
         <div class="row">
             <div class="col-md-12">
@@ -21,7 +41,7 @@
                                             <label>{{trans('file.Warehouse')}} *</label>
                                             <select required name="warehouse_id" class="selectpicker form-control" data-live-search="true"   title="Select warehouse...">
                                                 @foreach($lims_warehouse_list as $warehouse)
-                                                <option value="{{$warehouse->id}}" {{ $warehouse->id == optional($pos_setting)->warehouse_id ? 'selected' : '' }}>{{$warehouse->name}}</option>
+                                                <option value="{{$warehouse->id}}" {{ (int) $warehouse->id === (int) ($defaultWarehouseId ?? optional($pos_setting)->warehouse_id) ? 'selected' : '' }}>{{$warehouse->name}}</option>
                                                 @endforeach
                                             </select>
                                         </div>
@@ -31,7 +51,7 @@
                                             <label>{{trans('file.Supplier')}}</label>
                                             <select name="supplier_id" class="selectpicker form-control" data-live-search="true"   title="Select supplier...">
                                                 @foreach($lims_supplier_list as $supplier)
-                                                <option value="{{$supplier->id}}">{{$supplier->name .' ('. $supplier->company_name .')'}}</option>
+                                                <option value="{{$supplier->id}}" {{ (int) $supplier->id === (int) ($generalSupplierId ?? 0) ? 'selected' : '' }}>{{$supplier->name .' ('. $supplier->company_name .')'}}</option>
                                                 @endforeach
                                             </select>
                                         </div>
@@ -575,7 +595,8 @@ function productSearch(data) {
                     cols += '<td class="net_unit_cost"></td>';
                 @endif
 
-                cols += '<td class="col-sm-2"><input type="text" class="product-location form-control" name="product_location[]"  value="' + data[11] + '" /></td>';
+                var locationValue = (data[11] && data[11] !== 'null' && data[11] !== 'undefined') ? data[11] : '';
+                cols += '<td><input type="text" class="product-location form-control" name="product_location[]" value="' + locationValue + '" placeholder="Location" /></td>';
                 cols += '<td class="discount">0.00</td>';
                 cols += '<td class="tax"></td>';
                 cols += '<td class="sub-total"></td>';

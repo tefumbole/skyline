@@ -262,8 +262,14 @@ class PurchaseController extends Controller
     {
         $role = Role::find(Auth::user()->role_id);
         if($role->hasPermissionTo('purchases-add')){
+            $generalSupplier = $this->ensureGeneralSupplier();
             $lims_supplier_list = Supplier::where('is_active', true)->get();
             $lims_warehouse_list = Warehouse::where('is_active', true)->get();
+            $defaultWarehouse = $lims_warehouse_list->first(function ($warehouse) {
+                $name = strtolower((string) $warehouse->name);
+
+                return strpos($name, 'bar') !== false && strpos($name, 'restaurant') !== false;
+            });
             $lims_tax_list = Tax::where('is_active', true)->get();
             $lims_product_list_without_variant = $this->productWithoutVariant();
             $lims_product_list_with_variant = $this->productWithVariant();
@@ -273,10 +279,34 @@ class PurchaseController extends Controller
                 $all_permission[] = $permission->name;
             }
 
-            return view('purchase.create', compact('pos_setting', 'all_permission', 'lims_supplier_list', 'lims_warehouse_list', 'lims_tax_list', 'lims_product_list_without_variant', 'lims_product_list_with_variant'));
+            $defaultWarehouseId = $defaultWarehouse ? $defaultWarehouse->id : optional($pos_setting)->warehouse_id;
+            $generalSupplierId = $generalSupplier ? $generalSupplier->id : null;
+
+            return view('purchase.create', compact('pos_setting', 'all_permission', 'lims_supplier_list', 'lims_warehouse_list', 'lims_tax_list', 'lims_product_list_without_variant', 'lims_product_list_with_variant', 'defaultWarehouseId', 'generalSupplierId'));
         }
         else
             return redirect()->back()->with('not_permitted', 'Sorry! You are not allowed to access this module');
+    }
+
+    protected function ensureGeneralSupplier()
+    {
+        $existing = Supplier::where('is_active', true)
+            ->whereRaw('LOWER(name) = ?', array('general supplier'))
+            ->first();
+        if ($existing) {
+            return $existing;
+        }
+
+        return Supplier::create(array(
+            'name' => 'General Supplier',
+            'company_name' => 'General Supplier',
+            'email' => 'supplier@skylinehotel.org',
+            'phone_number' => '237694677541',
+            'address' => 'Skyline Hotel',
+            'city' => 'Bamenda',
+            'country' => 'Cameroon',
+            'is_active' => 1,
+        ));
     }
 
     public function productWithoutVariant()

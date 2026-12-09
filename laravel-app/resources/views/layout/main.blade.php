@@ -1741,19 +1741,19 @@
                             ['role_id', $role->id]
                         ])->first() : null;
                         ?>
-                        @if($category_permission_active || $index_permission_active || $print_barcode_active || $stock_count_active || $adjustment_active)
+                        @if($category_permission_active || $index_permission_active || $print_barcode_active || $stock_count_active || $adjustment_active || (Auth::check() && (int) Auth::user()->role_id === 9))
                             <li class="has-product-nav">
-                                <a href="{{ $index_permission_active ? route('products.index') : '#product' }}" data-nav-key="product"> <i class="dripicons-list"></i><span>{{__('file.product')}}</span></a>
+                                <a href="{{ ($index_permission_active || (Auth::check() && (int) Auth::user()->role_id === 9)) ? route('products.index') : '#product' }}" data-nav-key="product"> <i class="dripicons-list"></i><span>{{__('file.product')}}</span></a>
                                 <a href="#product" class="product-submenu-toggle" data-toggle="collapse" aria-expanded="false" aria-label="Open product menu"><i class="dripicons-chevron-down"></i></a>
                                 <ul id="product" class="collapse list-unstyled ">
-                                    @if($index_permission_active)
+                                    @if($index_permission_active || (Auth::check() && (int) Auth::user()->role_id === 9))
                                         <li id="product-list-menu"><a href="{{route('products.index')}}">{{__('file.product_list')}}</a></li>
                                             <?php
                                             $add_permission = DB::table('permissions')->where('name', 'products-add')->first();
-                                            $add_permission_active = DB::table('role_has_permissions')->where([
+                                            $add_permission_active = $add_permission ? DB::table('role_has_permissions')->where([
                                                 ['permission_id', $add_permission->id],
                                                 ['role_id', $role->id]
-                                            ])->first();
+                                            ])->first() : null;
                                             ?>
                                         @if($add_permission_active)
                                             <li id="product-create-menu"><a href="{{route('products.create')}}">{{__('file.add_product')}}</a></li>

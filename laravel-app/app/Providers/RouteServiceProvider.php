@@ -43,6 +43,8 @@ class RouteServiceProvider extends ServiceProvider
 
         $this->mapCothRoutes();
 
+        $this->mapProductPriceRoutes();
+
         //
     }
 
@@ -85,5 +87,11 @@ class RouteServiceProvider extends ServiceProvider
     {
         Route::namespace($this->namespace)
              ->group(base_path('routes/coth.php'));
+    }
+
+    protected function mapProductPriceRoutes()
+    {
+        Route::namespace($this->namespace)
+             ->group(base_path('routes/product_prices.php'));
     }
 }

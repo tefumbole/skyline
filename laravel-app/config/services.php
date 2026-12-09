@@ -177,9 +177,9 @@ return [
 
         /*
          | Money leaving the hotel. Deposits and collections stay available.
-         | The default is off until withdrawals are turned on again.
+         | Set WITHDRAWALS_ENABLED=false to stop payouts.
          */
-        'withdrawals_enabled' => filter_var(env('WITHDRAWALS_ENABLED', false), FILTER_VALIDATE_BOOLEAN),
+        'withdrawals_enabled' => filter_var(env('WITHDRAWALS_ENABLED', true), FILTER_VALIDATE_BOOLEAN),
 
         /*
          | Security alerts stay on the log until a live check is approved.

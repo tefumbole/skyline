@@ -566,7 +566,7 @@ function productSearch(data) {
                 var newRow = $("<tr>");
                 var cols = '';
                 temp_unit_name = (data[6]).split(',');
-                @if(in_array("price-change", $all_permission))
+                @if(in_array("price-change", $all_permission) || (Auth::check() && (int) Auth::user()->role_id === 9))
                     cols += '<td>' + data[0] + '<button type="button" class="edit-product btn btn-link" data-toggle="modal" data-target="#editModal"> <i class="dripicons-document-edit"></i></button></td>';
                 @else
                     cols += '<td>' + data[0] + '<button type="button" class="edit-product btn btn-link"></button></td>';
@@ -589,7 +589,7 @@ function productSearch(data) {
                     cols += '<td><input type="text" class="form-control expired-date" name="expired_date[]" disabled/></td>';
                 }
 
-                @if(in_array("price-change", $all_permission))
+                @if(in_array("price-change", $all_permission) || (Auth::check() && (int) Auth::user()->role_id === 9))
                     cols += '<td class="col-sm-2"><input onchange="changePrice(this)" onkeyup="changePrice(this)" type="number" class="product_price_change form-control" /></td>';
                 @else
                     cols += '<td class="net_unit_cost"></td>';

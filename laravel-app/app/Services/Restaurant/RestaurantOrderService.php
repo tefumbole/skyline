@@ -254,8 +254,6 @@ class RestaurantOrderService
         $item->expected_ready_at = now()->addMinutes($minutes);
         $item->save();
         $this->event($item->order, $item, 'accepted', $user->id, $minutes.' min');
-        $note = 'Ready in about '.$minutes.' minutes.';
-        $this->notify($item->order, $this->orderNotice($item->order, 'Order accepted', $note));
         $this->applied[$item->id] = true;
 
         return $item;
@@ -277,7 +275,6 @@ class RestaurantOrderService
         $item->expected_ready_at = now()->addMinutes($minutes);
         $item->save();
         $this->event($item->order, $item, 'estimate_revised', $user->id, $minutes.' min');
-        $this->notify($item->order, $this->orderNotice($item->order, 'Preparation time updated', 'About '.$minutes.' minutes for '.$item->product_name.'.'));
 
         return $item;
     }
@@ -290,7 +287,6 @@ class RestaurantOrderService
         $item->ready_at = now();
         $item->save();
         $this->event($item->order, $item, 'ready', $user->id, null);
-        $this->notify($item->order, $this->orderNotice($item->order, 'Ready for delivery', $item->product_name.' is ready.'));
         $this->applied[$item->id] = true;
 
         return $item;
@@ -314,8 +310,7 @@ class RestaurantOrderService
     }
 
     /**
-     * Tell the guest the meal is delivered. No confirmation step.
-     * Unpaid bills include the payment link, and every notice includes the rating link.
+     * Tell the guest the meal is delivered and where to pay.
      */
     public function sendDeliveredNotice(RestaurantOrder $order)
     {
@@ -325,19 +320,15 @@ class RestaurantOrderService
         $order->review_sent_at = now();
         $order->save();
         $sale = $order->sale ?: Sale::find($order->sale_id);
-        $lines = [
-            '*Your meal has been delivered*',
-            'Thank you. We appreciate you choosing us.',
-        ];
+        $message = \App\Support\WhatsAppMessage::statusBlock('🍽️', 'Enjoy Your Meal');
+        $message .= 'Enjoy your meal.';
         if ($sale && (int) $sale->payment_status !== 4) {
-            $lines[] = '';
-            $lines[] = '*PAY*';
-            $lines[] = \App\Support\SalePayQr::payUrl($sale);
+            $message .= "\n\n*PAY*\n";
+            $message .= "Mobile Money, Orange Money, a partial payment, or a split payment: click the link below.\n";
+            $message .= \App\Support\SalePayQr::payUrl($sale);
         }
-        $lines[] = '';
-        $lines[] = '*RATE YOUR VISIT*';
-        $lines[] = $order->reviewUrl();
-        $this->notify($order, implode("\n", $lines), false);
+        $message .= \App\Support\WhatsAppMessage::footer();
+        $this->notify($order, $message, false);
     }
 
     public function reject(RestaurantOrderItem $item, User $user, $qty, $reason, $resolution)
@@ -412,9 +403,6 @@ class RestaurantOrderService
         }
         $order = $item->order ?: RestaurantOrder::find($item->restaurant_order_id);
         $this->event($order, $item, 'denied', $user->id, $reason);
-        if ($order) {
-            $this->notify($order, $this->orderNotice($order, 'Item not accepted', $item->product_name.' was not accepted. '.$reason.'. This item will not be billed.'));
-        }
 
         return $item;
     }
@@ -520,7 +508,10 @@ class RestaurantOrderService
         if (! $sale) {
             return;
         }
-        $this->notify($order, $this->orderNotice($order, 'Order received'));
+        $message = \App\Support\WhatsAppMessage::statusBlock('🍽️', 'Order Placed');
+        $message .= 'Your order has been placed and is now being processed.';
+        $message .= \App\Support\WhatsAppMessage::footer();
+        $this->notify($order, $message, false);
     }
 
     protected function orderNotice(RestaurantOrder $order, $title, $note = '', $actionLabel = 'TRACK ORDER', $actionUrl = null)

@@ -50,6 +50,8 @@ class OhadaStatements
         $closedLoss = $this->equity($map, '139');
         $drawings = round(0 - $this->asset($map, array('461')), 2);
         $result = $this->result($map);
+        list($customProfit, $customProfitSum) = $this->customProfitLines($map);
+        $shownResult = round($result - $customProfitSum, 2);
         list($extraEquity, $extraEquitySum) = $this->leftovers($map, '1', true);
         $equityTotal = round($capital + $added + $reserves + $closedProfit + $closedLoss + $result + $drawings - $extraEquitySum, 2);
 
@@ -71,7 +73,10 @@ class OhadaStatements
         $overdraftMobile = $this->liabilityIfCredit($map, '5211');
         list($extraOverdraft, $extraOverdraftSum) = $this->leftovers($map, '5', false);
         $overdraft = round($overdraftHand + $overdraftBank + $overdraftMobile + $extraOverdraftSum, 2);
-        $totalPassif = round($equityTotal + $currentLiabilities + $longTerm + $overdraft, 2);
+        list($extraOther, $extraOtherSum) = $this->leftovers($map, '9', true);
+        list($extraOtherCredit, $extraOtherCreditSum) = $this->leftovers($map, '9', false);
+        $totalAssets = round($totalAssets + $extraOtherSum, 2);
+        $totalPassif = round($equityTotal + $currentLiabilities + $longTerm + $overdraft + $extraOtherCreditSum, 2);
 
         $sections = array(
             $this->section('Assets', array(
@@ -101,6 +106,7 @@ class OhadaStatements
             $this->line('Mobile money', $mobile),
         ), $extraCash, array(
             $this->total('Total cash', $treasury),
+        ), $extraOther, array(
             $this->grand('Total assets', $totalAssets),
         ));
 
@@ -111,9 +117,12 @@ class OhadaStatements
             $this->line('Reserves and retained earnings', $reserves),
             $this->line('Net profit already closed', $closedProfit),
             $this->line('Net loss already closed', $closedLoss),
-            $this->line('Net profit for the period', $result),
-            $this->line('Drawings', $drawings),
+            $this->line('Net profit for the period', $shownResult),
         );
+        foreach ($customProfit as $line) {
+            $passifLines[] = $line;
+        }
+        $passifLines[] = $this->line('Drawings', $drawings);
         foreach ($extraEquity as $line) {
             $line['detail'] = round(0 - (float) $line['detail'], 2);
             $passifLines[] = $line;
@@ -140,6 +149,7 @@ class OhadaStatements
             $this->line('Mobile money overdrawn', $overdraftMobile),
         ), $extraOverdraft, array(
             $this->total('Total cash overdraft', $overdraft),
+        ), $extraOtherCredit, array(
             $this->grand('Total equity and liabilities', $totalPassif),
         ));
 
@@ -193,8 +203,13 @@ class OhadaStatements
             array('681', 'Depreciation'),
             array('658', 'Other expenses'),
         );
-        $expenseLines = array($this->line('Transportation', 0));
+        $expenseLines = array();
         $expenses = 0.0;
+        $transport = $this->transportCharge($map);
+        if (abs($transport) >= 0.5) {
+            $expenseLines[] = $this->line('Transportation', $transport);
+            $expenses = round($expenses + $transport, 2);
+        }
         foreach ($named as $pair) {
             $amount = $this->charge($map, array($pair[0]));
             $expenseLines[] = $this->line($pair[1], $amount);
@@ -275,8 +290,30 @@ class OhadaStatements
             $map[$code] = array(
                 'name' => $row['name'],
                 'class' => (string) $row['class'],
+                'normal' => $row['normal'],
                 'debit' => $this->debitPosition($row, $balance),
+                'catalog' => true,
             );
+        }
+        if (\Schema::hasTable('accounts')) {
+            foreach (Account::get(array('account_no', 'name', 'is_active')) as $account) {
+                $code = trim((string) $account->account_no);
+                if ($code === '' || isset($map[$code])) {
+                    continue;
+                }
+                $balance = isset($signed[$code]) ? $signed[$code] : 0.0;
+                if (! $account->is_active && abs($balance) < 0.5) {
+                    continue;
+                }
+                $row = $this->customRow($code, $account->name);
+                $map[$code] = array(
+                    'name' => $row['name'],
+                    'class' => $row['class'],
+                    'normal' => $row['normal'],
+                    'debit' => $this->debitPosition($row, $balance),
+                    'catalog' => false,
+                );
+            }
         }
 
         return $map;
@@ -297,15 +334,41 @@ class OhadaStatements
     protected function signedBalances($from, $until)
     {
         if (! \Schema::hasTable('account_entries')) {
-            $signed = array();
-            foreach (Account::get(array('account_no', 'total_balance')) as $account) {
-                $signed[(string) $account->account_no] = round((float) $account->total_balance, 2);
-            }
-
+            return $this->bookBalances();
+        }
+        $signed = $this->entrySums($from, $until);
+        if ($from) {
             return $signed;
         }
+        $posted = $until === null ? $signed : $this->entrySums(null, null);
+        foreach ($this->bookBalances() as $code => $book) {
+            $gap = round($book - (isset($posted[$code]) ? $posted[$code] : 0.0), 2);
+            if (abs($gap) < 0.005) {
+                continue;
+            }
+            $signed[$code] = round((isset($signed[$code]) ? $signed[$code] : 0.0) + $gap, 2);
+        }
+
+        return $signed;
+    }
+
+    protected function bookBalances()
+    {
+        $signed = array();
+        if (! \Schema::hasTable('accounts')) {
+            return $signed;
+        }
+        foreach (Account::get(array('account_no', 'total_balance')) as $account) {
+            $signed[(string) $account->account_no] = round((float) $account->total_balance, 2);
+        }
+
+        return $signed;
+    }
+
+    protected function entrySums($from, $until)
+    {
         $query = \DB::table('account_entries')
-            ->selectRaw('account_no, SUM(CASE WHEN direction = "in" THEN amount ELSE -amount END) as bal')
+            ->selectRaw("account_no, SUM(CASE WHEN direction = 'in' THEN amount ELSE -amount END) as bal")
             ->groupBy('account_no');
         if ($from) {
             $query->where('created_at', '>=', $from);
@@ -319,6 +382,62 @@ class OhadaStatements
         }
 
         return $signed;
+    }
+
+    protected function customRow($code, $name)
+    {
+        $class = (isset($code[0]) && $code[0] >= '1' && $code[0] <= '8') ? $code[0] : '9';
+        $normal = 'Debit';
+        if ($class === '1' || $class === '7') {
+            $normal = 'Credit';
+        }
+        $label = trim((string) $name);
+
+        return array(
+            'code' => $code,
+            'name' => $label !== '' ? $label : $code,
+            'class' => $class,
+            'normal' => $normal,
+        );
+    }
+
+    protected function customProfitLines($map)
+    {
+        $lines = array();
+        $sum = 0.0;
+        foreach ($map as $code => $item) {
+            if (! empty($item['catalog']) || ! in_array($item['class'], array('6', '7', '8'), true)) {
+                continue;
+            }
+            if (abs($item['debit']) < 0.5) {
+                $this->used[(string) $code] = true;
+                continue;
+            }
+            $amount = round(0 - $item['debit'], 2);
+            $this->used[(string) $code] = true;
+            $lines[] = $this->line($code.' · '.$item['name'], $amount);
+            $sum = round($sum + $amount, 2);
+        }
+
+        return array($lines, $sum);
+    }
+
+    protected function transportCharge($map)
+    {
+        $sum = 0.0;
+        foreach ($map as $code => $item) {
+            if ($item['class'] !== '6') {
+                continue;
+            }
+            $named = stripos($item['name'], 'transport') !== false || (string) $code === '614';
+            if (! $named) {
+                continue;
+            }
+            $this->used[(string) $code] = true;
+            $sum = round($sum + $item['debit'], 2);
+        }
+
+        return $sum;
     }
 
     protected function result($map)

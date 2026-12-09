@@ -75,16 +75,26 @@
                     <div class="text-white/60">Paid</div><div>{{ number_format((int) $reservation->amount_paid) }} FCFA</div>
                     <div class="text-brand-gold font-semibold">Balance</div><div class="text-brand-gold font-semibold">{{ number_format((int) $reservation->balance) }} FCFA</div>
                     <div class="text-white/60">Payment</div><div>{{ $reservation->payment_status === 'pay_later' ? 'Pay later' : $reservation->payment_status }}</div>
+                    @php $chosenDrinks = $reservation->selectedDrinks(); @endphp
+                    @if (count($chosenDrinks))
+                        <div class="text-white/60">Drink of choice</div>
+                        <div>
+                            @foreach ($chosenDrinks as $drink)
+                                <div>{{ $drink['name'] }}</div>
+                            @endforeach
+                        </div>
+                    @endif
                 </dl>
                 <p class="text-sm text-white/70 mt-4">The deposit is non-refundable. This link is your reservation record.</p>
                 @if ($reservation->payment_status === 'needs_reconciliation')
                     <p class="text-sm mt-3">A payment arrived after the hold ended. Staff will reconcile it. This table was not reserved automatically.</p>
                 @endif
                 @if ($qr)
-                    <img src="{{ $qr }}" alt="Invoice QR" class="mt-4 w-36 h-36 bg-white p-2 rounded">
+                    <p class="text-sm text-white/70 mt-4">Show this QR at the entrance. Scanning it opens your table.</p>
+                    <img src="{{ $qr }}" alt="Table QR" class="mt-2 w-40 h-40 bg-white p-2 rounded">
                 @endif
                 @if ($verifyUrl)
-                    <p class="text-sm mt-2"><a class="text-brand-gold underline" href="{{ $verifyUrl }}">Staff invoice check</a></p>
+                    <p class="text-sm mt-2"><a class="text-brand-gold underline" href="{{ $verifyUrl }}">Open the table page</a></p>
                 @endif
             </div>
 

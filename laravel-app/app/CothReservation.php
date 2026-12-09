@@ -15,6 +15,7 @@ class CothReservation extends Model
         'pay_choice', 'amount_due', 'amount_paid', 'balance',
         'status', 'payment_status', 'hold_expires_at', 'phone_verified_at', 'terms_accepted_at',
         'sale_id', 'gateway_reference', 'stripe_session_id', 'pay_method', 'staff_note',
+        'drink_choices',
     ];
 
     protected $dates = ['event_date', 'hold_expires_at', 'phone_verified_at', 'terms_accepted_at'];
@@ -42,6 +43,23 @@ class CothReservation extends Model
     public function publicUrl()
     {
         return url('/chill-on-the-hill/reservation/'.$this->public_token);
+    }
+
+    public function arriveUrl()
+    {
+        return url('/chill-on-the-hill/arrive/'.$this->public_token);
+    }
+
+    public function drinkCodes()
+    {
+        $decoded = json_decode((string) $this->drink_choices, true);
+
+        return is_array($decoded) ? array_values($decoded) : array();
+    }
+
+    public function selectedDrinks()
+    {
+        return app(\App\Services\Coth\CothDrinkCatalog::class)->resolve($this->drinkCodes());
     }
 
     public function nightCount()

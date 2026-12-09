@@ -247,6 +247,7 @@ class CothController extends Controller
             'countries' => $this->bookingCountries(),
             'planMode' => false,
             'planLines' => [],
+            'drinkGroups' => app(\App\Services\Coth\CothDrinkCatalog::class)->groups(),
         ]);
     }
 
@@ -312,6 +313,7 @@ class CothController extends Controller
             'stays' => [],
             'discountIncludesAddons' => (int) ($settings->discount_includes_addons ?? 0) === 1,
             'countries' => $this->bookingCountries(),
+            'drinkGroups' => app(\App\Services\Coth\CothDrinkCatalog::class)->groups(),
             'planMode' => true,
             'planLines' => $js,
         ]);
@@ -528,6 +530,8 @@ class CothController extends Controller
             'custom_amount' => 'nullable|integer|min:0',
             'extra_chairs' => 'nullable|integer|min:0|max:50',
             'terms' => 'accepted',
+            'drinks' => 'nullable|array|max:20',
+            'drinks.*' => 'string|max:40',
         ]);
         $table = CothTable::where('id', $data['table_id'])->where('is_active', 1)->first();
         if (! $table) {
@@ -574,6 +578,8 @@ class CothController extends Controller
             'terms' => 'accepted',
             'chairs' => 'nullable|array',
             'chairs.*' => 'nullable|integer|min:0|max:50',
+            'drinks' => 'nullable|array|max:20',
+            'drinks.*' => 'string|max:40',
         ]);
         $phoneDigits = preg_replace('/\D/', '', (string) $data['phone']);
         $verified = (string) $request->session()->get('coth.verified_phone');
@@ -819,20 +825,25 @@ class CothController extends Controller
     {
         $reservation = CothReservation::where('public_token', $token)->firstOrFail();
         $reservation->load('table.section', 'sale');
-        $qr = null;
-        if ($reservation->sale) {
-            try {
-                $qr = SaleInvoiceQr::dataUri($reservation->sale, false);
-            } catch (\Throwable $e) {
-                $qr = null;
-            }
-        }
+        $paid = $reservation->status === 'confirmed' && (int) $reservation->amount_paid > 0;
+        $arrivalQr = $paid ? \App\Support\QrPng::dataUri($reservation->arriveUrl()) : null;
 
         return view('beyond.coth.show', [
             'reservation' => $reservation,
-            'qr' => $qr,
-            'verifyUrl' => $reservation->sale ? SaleInvoiceQr::scanUrl($reservation->sale) : null,
+            'qr' => $arrivalQr,
+            'verifyUrl' => $paid ? $reservation->arriveUrl() : null,
         ]);
+    }
+
+    public function arrive($token)
+    {
+        $reservation = CothReservation::where('public_token', $token)->firstOrFail();
+        $reservation->load('table.section');
+        if ($reservation->status !== 'confirmed' || (int) $reservation->amount_paid < 1) {
+            abort(404);
+        }
+
+        return view('beyond.coth.arrive', ['reservation' => $reservation]);
     }
 
     protected function dispatchReservationOtp(CothReservation $reservation)

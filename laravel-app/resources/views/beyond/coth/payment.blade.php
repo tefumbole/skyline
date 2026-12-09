@@ -45,7 +45,7 @@
                     @elseif ($reservation->pay_choice === 'custom')
                         You chose a custom amount.
                     @else
-                        You chose to pay the 20% deposit now.
+                        You chose to pay the minimum deposit by mobile money. The minimum is 25,000 FCFA per table.
                     @endif
                     Paying <span class="font-semibold text-brand-gold">{{ number_format((int) $reservation->amount_due) }} FCFA</span> confirms this booking for {{ $reservation->stayLabel() }}.
                 </p>

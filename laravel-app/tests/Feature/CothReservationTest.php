@@ -32,6 +32,10 @@ class CothReservationTest extends TestCase
             '--path' => 'database/migrations/2026_11_07_184800_add_coth_multi_day_stays.php',
             '--force' => true,
         ]);
+        $this->artisan('migrate', [
+            '--path' => 'database/migrations/2026_12_09_150000_add_coth_drink_choices.php',
+            '--force' => true,
+        ]);
     }
 
     public function test_two_days_take_five_percent_and_hold_both_dates()
@@ -291,6 +295,21 @@ class CothReservationTest extends TestCase
         $this->assertSame('booked', CothSlot::where('coth_table_id', $pool->id)->whereDate('event_date', '2026-12-24')->value('status'));
         $this->assertSame('booked', CothSlot::where('coth_table_id', $hall->id)->whereDate('event_date', '2026-12-31')->value('status'));
         $this->assertNotFalse(strpos($reservation->fresh()->stayLabel(), '31 Dec 2026'));
+    }
+
+    public function test_deposit_is_at_least_25000_and_drinks_are_stored()
+    {
+        $pricing = app(CothPricing::class);
+        $settings = app(CothReservationService::class)->settings();
+        $low = $pricing->quote(100000, '2026-12-24', $settings);
+        $this->assertSame(25000, $low['deposit_due']);
+
+        $table = CothTable::where('code', 'YARD-T4-01')->first();
+        $guest = $this->guest();
+        $guest['drinks'] = array('jw-blue', 'azul', 'not-a-drink', 'azul');
+        $reservation = app(CothReservationService::class)->hold($table, '2026-12-24', $guest);
+        $this->assertSame(array('jw-blue', 'azul'), $reservation->drinkCodes());
+        $this->assertGreaterThanOrEqual(25000, (int) $reservation->deposit_due);
     }
 
     public function test_guest_review_otp_does_not_verify_a_reservation()

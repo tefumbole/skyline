@@ -222,15 +222,17 @@
                         </div>
                     </label>
 
+                    @include('beyond.coth._drinks', ['drinkGroups' => $drinkGroups])
+
                     <div>
                         <h3 class="font-semibold text-base m-0">Choose payment amount</h3>
-                        <p class="text-xs text-white/60 m-0 mb-3">Pay the 20% deposit, the full amount, or any amount in between.</p>
+                        <p class="text-xs text-white/60 m-0 mb-3">The minimum deposit is 25,000 FCFA per table and is paid by mobile money. You can also pay more, up to the full amount.</p>
                         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                             <label class="coth-pay-opt rounded-2xl px-4 py-3 cursor-pointer block" data-pay>
                                 <input type="radio" name="pay_choice" value="deposit" @if(old('pay_choice', 'deposit')==='deposit') checked @endif class="mr-2 align-middle">
                                 <span class="text-[11px] uppercase tracking-[0.18em] text-white/55">Pay deposit</span>
                                 <span class="block font-semibold mt-1" data-sum-deposit>{{ number_format((int) $quote['deposit_due']) }} FCFA</span>
-                                <span class="text-xs text-white/55">20% today</span>
+                                <span class="text-xs text-white/55">Minimum 25,000 FCFA per table, by mobile money</span>
                             </label>
                             <label class="coth-pay-opt rounded-2xl px-4 py-3 cursor-pointer block" data-pay>
                                 <input type="radio" name="pay_choice" value="full" @if(old('pay_choice')==='full') checked @endif class="mr-2 align-middle">
@@ -245,7 +247,7 @@
                                     <input id="coth-custom" name="custom_amount" inputmode="numeric" type="number" min="{{ (int) $quote['deposit_due'] }}" max="{{ (int) $quote['booking_total'] }}" value="{{ old('custom_amount', (int) $quote['deposit_due']) }}" class="w-40 bg-transparent outline-none text-white font-semibold border-b border-brand-gold/50">
                                     <span class="text-sm text-white/70">FCFA</span>
                                 </span>
-                                <span class="text-xs text-white/55" id="coth-custom-min">At least {{ number_format((int) $quote['deposit_due']) }} FCFA (20%)</span>
+                                <span class="text-xs text-white/55" id="coth-custom-min">At least {{ number_format((int) $quote['deposit_due']) }} FCFA by mobile money</span>
                                 <p id="coth-custom-err" class="text-xs text-red-300 mt-1 coth-hidden"></p>
                             </label>
                             <label class="coth-pay-opt rounded-2xl px-4 py-3 cursor-pointer block sm:col-span-2" data-pay>
@@ -624,7 +626,16 @@
             }
             stayLine.textContent = line;
         }
+        var tableCount = 1;
+        if (planLines.length) {
+            var seenTables = {};
+            planLines.forEach(function (line) { seenTables[line.table] = true; });
+            tableCount = Object.keys(seenTables).length || 1;
+        }
         var deposit = Math.ceil(bookingTotal * depositPct / 100);
+        var depositFloor = 25000 * tableCount;
+        if (deposit < depositFloor) deposit = depositFloor;
+        if (bookingTotal > 0 && deposit > bookingTotal) deposit = bookingTotal;
         var balance = Math.max(0, bookingTotal - deposit);
 
         var chairRow = document.getElementById('coth-chair-row');
@@ -652,10 +663,10 @@
             customInput.min = String(deposit);
             customInput.max = String(bookingTotal);
             var minNote = document.getElementById('coth-custom-min');
-            if (minNote) minNote.textContent = 'At least ' + fmt(deposit) + ' FCFA (20%)';
+            if (minNote) minNote.textContent = 'At least ' + fmt(deposit) + ' FCFA by mobile money';
         }
         var due = deposit;
-        var dueLabel = 'Due today (20% deposit)';
+        var dueLabel = 'Due today (minimum deposit)';
         if (customRadio && customRadio.checked) {
             var typed = parseInt(customInput && customInput.value ? customInput.value : '0', 10);
             if (isNaN(typed)) typed = deposit;

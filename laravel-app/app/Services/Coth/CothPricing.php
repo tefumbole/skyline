@@ -108,8 +108,7 @@ class CothPricing
         $chairsDiscount = intdiv($chairsGross * $percent, 100);
         $chairsAmount = $chairsGross - $chairsDiscount;
         $bookingTotal = $tableFinal + $chairsAmount;
-        $depositPct = (int) $settings->deposit_percent;
-        $deposit = (int) ceil($bookingTotal * $depositPct / 100);
+        $deposit = $this->depositFor($bookingTotal, (int) $settings->deposit_percent, 1);
 
         return [
             'list_price' => $list,
@@ -169,8 +168,11 @@ class CothPricing
         $chairsDiscount = intdiv($chairsGross * $percent, 100);
         $chairsAmount = $chairsGross - $chairsDiscount;
         $bookingTotal = $tableFinal + $chairsAmount;
-        $depositPct = (int) $settings->deposit_percent;
-        $deposit = (int) ceil($bookingTotal * $depositPct / 100);
+        $tableIds = array();
+        foreach ($lines as $line) {
+            $tableIds[(int) $line['table']->id] = true;
+        }
+        $deposit = $this->depositFor($bookingTotal, (int) $settings->deposit_percent, count($tableIds));
         $uniqueRates = array_values(array_unique($rates));
 
         return [
@@ -207,8 +209,7 @@ class CothPricing
         $chairsAmount = $chairsGross - $chairsDiscount;
 
         $bookingTotal = $tableFinal + $chairsAmount;
-        $depositPct = (int) $settings->deposit_percent;
-        $deposit = (int) ceil($bookingTotal * $depositPct / 100);
+        $deposit = $this->depositFor($bookingTotal, (int) $settings->deposit_percent, 1);
 
         return [
             'list_price' => $list,
@@ -225,8 +226,24 @@ class CothPricing
     }
 
     /**
+     * Deposit is the percentage of the booking, and never below 25,000 FCFA per table.
+     */
+    public function depositFor($bookingTotal, $percent, $tableCount)
+    {
+        $total = (int) $bookingTotal;
+        $tables = max(1, (int) $tableCount);
+        $percentDue = (int) ceil($total * (int) $percent / 100);
+        $due = max($percentDue, 25000 * $tables);
+        if ($total > 0 && $due > $total) {
+            $due = $total;
+        }
+
+        return $due;
+    }
+
+    /**
      * Amount a specific pay choice requires to confirm the hold.
-     * Full means the whole booking total; deposit means 20% of the total.
+     * Full means the whole booking total; deposit means the minimum deposit.
      */
     public function amountDue(array $quote, $payChoice)
     {

@@ -100,7 +100,7 @@ class CothReservationService
             $minimum = (int) $quote['deposit_due'];
             $maximum = (int) $quote['booking_total'];
             if ($custom < $minimum) {
-                throw new \InvalidArgumentException('Pay at least the '.(int) $settings->deposit_percent.'% deposit ('.number_format($minimum).' FCFA).');
+                throw new \InvalidArgumentException('Pay at least '.number_format($minimum).' FCFA by mobile money. The minimum deposit is 25,000 FCFA per table.');
             }
             if ($custom > $maximum) {
                 throw new \InvalidArgumentException('That amount is above the total ('.number_format($maximum).' FCFA).');
@@ -159,6 +159,7 @@ class CothReservationService
                 'hold_expires_at' => now()->addMinutes((int) $settings->hold_minutes),
                 'terms_accepted_at' => now(),
             ];
+            $payload = array_merge($payload, $this->drinkPayload($guest));
             if (Schema::hasColumn('coth_reservations', 'nights')) {
                 $payload['nights'] = count($dates);
                 $payload['stay_discount_percent'] = (int) $quote['stay_percent'];
@@ -245,7 +246,7 @@ class CothReservationService
             $minimum = (int) $quote['deposit_due'];
             $maximum = (int) $quote['booking_total'];
             if ($custom < $minimum) {
-                throw new \InvalidArgumentException('Pay at least the '.(int) $settings->deposit_percent.'% deposit ('.number_format($minimum).' FCFA).');
+                throw new \InvalidArgumentException('Pay at least '.number_format($minimum).' FCFA by mobile money. The minimum deposit is 25,000 FCFA per table.');
             }
             if ($custom > $maximum) {
                 throw new \InvalidArgumentException('That amount is above the total ('.number_format($maximum).' FCFA).');
@@ -305,6 +306,7 @@ class CothReservationService
                 'hold_expires_at' => now()->addMinutes((int) $settings->hold_minutes),
                 'terms_accepted_at' => now(),
             ];
+            $payload = array_merge($payload, $this->drinkPayload($guest));
             if (Schema::hasColumn('coth_reservations', 'nights')) {
                 $payload['nights'] = count($normalized);
                 $payload['stay_discount_percent'] = (int) $quote['stay_percent'];
@@ -720,6 +722,9 @@ class CothReservationService
                 'sale_note' => 'Chill on the Hill '.$reservation->reference.' · '.$reservation->stayLabel()
                     .((int) $reservation->extra_chairs_qty > 0
                         ? ' · '.$reservation->extra_chairs_qty.' extra chair(s) @ '.number_format((int) $reservation->extra_chair_rate).' FCFA'
+                        : '')
+                    .(count($reservation->selectedDrinks())
+                        ? ' · Drinks: '.implode(', ', array_map(function ($drink) { return $drink['name']; }, $reservation->selectedDrinks()))
                         : ''),
             ]);
             if (Schema::hasTable('payments') && (int) $reservation->amount_paid > 0) {
@@ -749,6 +754,28 @@ class CothReservationService
 
             return null;
         }
+    }
+
+    protected function drinkPayload(array $guest)
+    {
+        if (! Schema::hasColumn('coth_reservations', 'drink_choices')) {
+            return array();
+        }
+        $codes = app(CothDrinkCatalog::class)->codes(isset($guest['drinks']) ? $guest['drinks'] : array());
+
+        return array('drink_choices' => json_encode($codes));
+    }
+
+    protected function sendArrivalQr(CothReservation $reservation, $table)
+    {
+        $dir = storage_path('app/coth-qr');
+        if (! is_dir($dir)) {
+            mkdir($dir, 0755, true);
+        }
+        $file = $dir.'/'.$reservation->public_token.'.png';
+        file_put_contents($file, \App\Support\QrPng::make($reservation->arriveUrl()));
+        $caption = 'Table '.($table ? $table->code : $reservation->coth_table_id).' · '.$reservation->reference;
+        app(\App\Services\BeyondWasenderService::class)->sendImage($reservation->phone, $file, $caption);
     }
 
     protected function notify(CothReservation $reservation)
@@ -792,9 +819,24 @@ class CothReservationService
                 $lines[] = '• The deposit is non-refundable.';
             }
             $lines[] = '• View: '.$reservation->publicUrl();
+            $drinkNames = array();
+            foreach ($reservation->selectedDrinks() as $drink) {
+                $drinkNames[] = $drink['name'];
+            }
+            if (count($drinkNames)) {
+                $lines[] = '• Drink of choice: '.implode(', ', $drinkNames);
+            }
+            $lines[] = '• Table number: '.($table ? $table->code : $reservation->coth_table_id);
+            $paid = (int) $reservation->amount_paid > 0;
+            if ($paid) {
+                $lines[] = '• Show this QR at the entrance so you can be taken to your table: '.$reservation->arriveUrl();
+            }
 
             app(\App\Services\Messaging\NotificationRouter::class)
                 ->sendWhatsAppTextWithLink($reservation->phone, implode("\n", $lines));
+            if ($paid) {
+                $this->sendArrivalQr($reservation, $table);
+            }
         } catch (\Throwable $e) {
             \Log::warning('coth notify: '.$e->getMessage());
         }

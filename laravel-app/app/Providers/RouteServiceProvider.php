@@ -41,6 +41,8 @@ class RouteServiceProvider extends ServiceProvider
 
         $this->mapSecurityRoutes();
 
+        $this->mapCothRoutes();
+
         //
     }
 
@@ -77,5 +79,11 @@ class RouteServiceProvider extends ServiceProvider
     {
         Route::namespace($this->namespace)
              ->group(base_path('routes/security.php'));
+    }
+
+    protected function mapCothRoutes()
+    {
+        Route::namespace($this->namespace)
+             ->group(base_path('routes/coth.php'));
     }
 }

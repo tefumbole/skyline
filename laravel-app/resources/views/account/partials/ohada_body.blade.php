@@ -8,6 +8,7 @@
         .oh-sheet tr.strong td { font-weight: 800; }
         .oh-sheet tr.grand td { background: #0c1830; color: #fff; font-weight: 800; }
         .oh-sheet tr.section td { background: #0c1830; color: #e1b368; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; }
+        .oh-sheet input.stock { width: 140px; max-width: 100%; height: 34px; border: 1px solid #d0d5dd; border-radius: 8px; padding: 0 8px; text-align: right; font-weight: 800; color: #0c1830; }
     </style>
     <p class="oh-kicker">{{ $sheet['ohada'] }} · {{ $asOf }} · XAF</p>
     @if($sheet['kind'] === 'balance')
@@ -29,12 +30,22 @@
                 @foreach($section['lines'] as $line)
                     <tr class="{{ !empty($line['head']) ? 'head' : '' }} {{ !empty($line['strong']) ? 'strong' : '' }} {{ !empty($line['grand']) ? 'grand' : '' }}">
                         <td>{{ $line['name'] }}</td>
-                        <td class="num">{{ $line['detail'] === null ? '' : number_format((float) $line['detail'], 0, '.', ' ') }}</td>
+                        <td class="num">
+                            @if(!empty($line['stock']) && !empty($canEditStock))
+                                <input class="stock" form="income-stock-form" type="number" name="{{ $line['stock'] }}" min="0" step="1" value="{{ (int) round((float) $line['detail']) }}">
+                            @else
+                                {{ $line['detail'] === null ? '' : number_format((float) $line['detail'], 0, '.', ' ') }}
+                            @endif
+                        </td>
                         <td class="num">{{ $line['total'] === null ? '' : number_format((float) $line['total'], 0, '.', ' ') }}</td>
                     </tr>
                 @endforeach
             @endforeach
         </tbody>
     </table>
-    <p class="oh-note">OHADA layout. The trading lines (land, equipment, cash, debtors, capital, drawings, sales, purchases and the operating costs) sit under the OHADA headings. Stock stays on the balance sheet, so it is not deducted again from profit. Assets equal equity and liabilities.</p>
+    @if($sheet['kind'] === 'income')
+        <p class="oh-note">Cost of goods sold is opening stock plus purchases, minus closing stock. Type the stock for this period when it was counted outside the system, then save.</p>
+    @else
+        <p class="oh-note">OHADA layout. The trading lines sit under the OHADA headings. Assets equal equity and liabilities.</p>
+    @endif
 </div>

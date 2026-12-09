@@ -47,6 +47,8 @@ class RouteServiceProvider extends ServiceProvider
 
         $this->mapPayoutCodeRoutes();
 
+        $this->mapIncomeStockRoutes();
+
         //
     }
 
@@ -101,5 +103,11 @@ class RouteServiceProvider extends ServiceProvider
     {
         Route::namespace($this->namespace)
              ->group(base_path('routes/payout_code.php'));
+    }
+
+    protected function mapIncomeStockRoutes()
+    {
+        Route::namespace($this->namespace)
+             ->group(base_path('routes/income_stock.php'));
     }
 }

@@ -214,11 +214,15 @@ class AccountsController extends Controller
             return redirect()->back()->with('not_permitted', 'Sorry! You are not allowed to access this module');
         }
         $window = $this->statementWindow($request, 'income');
+        $stock = $window['picked'] ? $this->incomeStock($window['start_date'], $window['end_date']) : array('opening' => 0, 'closing' => 0);
         $sheet = $window['picked']
-            ? app(\App\Support\OhadaStatements::class)->incomeStatement($window['from'], $window['until'])
+            ? app(\App\Support\OhadaStatements::class)->incomeStatement($window['from'], $window['until'], $stock['opening'], $stock['closing'])
             : null;
 
-        return view('account.income_statement', array_merge($window, array('sheet' => $sheet)));
+        return view('account.income_statement', array_merge($window, array(
+            'sheet' => $sheet,
+            'canEditStock' => true,
+        )));
     }
 
     public function incomeStatementPrint(Request $request)
@@ -230,7 +234,8 @@ class AccountsController extends Controller
         if (! $window['picked']) {
             return redirect()->route('accounts.income', array('range' => 'custom'));
         }
-        $sheet = app(\App\Support\OhadaStatements::class)->incomeStatement($window['from'], $window['until']);
+        $stock = $this->incomeStock($window['start_date'], $window['end_date']);
+        $sheet = app(\App\Support\OhadaStatements::class)->incomeStatement($window['from'], $window['until'], $stock['opening'], $stock['closing']);
         $asOf = $window['asOf'];
         $back = route('accounts.income', $window['query']);
         $data = compact('sheet', 'asOf', 'back');
@@ -332,6 +337,91 @@ class AccountsController extends Controller
         $zone = config('app.timezone') ?: 'UTC';
 
         return $moment->copy()->timezone($zone)->format('Y-m-d H:i:s');
+    }
+
+    public function saveIncomeStock(Request $request)
+    {
+        if (! $this->canSeeBooks()) {
+            return redirect()->back()->with('not_permitted', 'Sorry! You are not allowed to access this module');
+        }
+        $from = $this->bookDate($request->input('period_from'));
+        $until = $this->bookDate($request->input('period_until'));
+        if ($from === '' || $until === '' || $until < $from) {
+            return redirect()->back()->with('not_permitted', 'Choose a period before saving the stock.');
+        }
+        $opening = $this->stockAmount($request->input('opening'));
+        $closing = $this->stockAmount($request->input('closing'));
+        if ($opening === null || $closing === null) {
+            return redirect()->back()->with('not_permitted', 'Enter the opening and closing stock as amounts.');
+        }
+        if (! \Schema::hasTable('income_stock_figures')) {
+            return redirect()->back()->with('not_permitted', 'Stock figures cannot be saved yet.');
+        }
+        $now = date('Y-m-d H:i:s');
+        $existing = DB::table('income_stock_figures')
+            ->where('period_from', $from)
+            ->where('period_until', $until)
+            ->first();
+        if ($existing) {
+            DB::table('income_stock_figures')->where('id', $existing->id)->update(array(
+                'opening' => $opening,
+                'closing' => $closing,
+                'updated_at' => $now,
+            ));
+        } else {
+            DB::table('income_stock_figures')->insert(array(
+                'period_from' => $from,
+                'period_until' => $until,
+                'opening' => $opening,
+                'closing' => $closing,
+                'created_at' => $now,
+                'updated_at' => $now,
+            ));
+        }
+        $range = (string) $request->input('range', 'month');
+        if (! in_array($range, array('month', 'last', 'custom'), true)) {
+            $range = 'month';
+        }
+
+        return redirect()->route('accounts.income', array(
+            'range' => $range,
+            'start_date' => $from,
+            'end_date' => $until,
+        ))->with('message', 'Opening and closing stock saved.');
+    }
+
+    private function incomeStock($from, $until)
+    {
+        $empty = array('opening' => 0.0, 'closing' => 0.0);
+        if ($from === '' || $until === '' || ! \Schema::hasTable('income_stock_figures')) {
+            return $empty;
+        }
+        $row = DB::table('income_stock_figures')
+            ->where('period_from', $from)
+            ->where('period_until', $until)
+            ->first();
+        if (! $row) {
+            return $empty;
+        }
+
+        return array(
+            'opening' => (float) $row->opening,
+            'closing' => (float) $row->closing,
+        );
+    }
+
+    private function stockAmount($value)
+    {
+        $value = str_replace(array(' ', ','), '', trim((string) $value));
+        if ($value === '' || ! is_numeric($value)) {
+            return null;
+        }
+        $amount = round((float) $value, 2);
+        if ($amount < 0 || $amount > 1000000000) {
+            return null;
+        }
+
+        return $amount;
     }
 
     private function canSeeBooks()

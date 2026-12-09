@@ -164,7 +164,7 @@ class OhadaStatements
         );
     }
 
-    public function incomeStatement($from = null, $until = null)
+    public function incomeStatement($from = null, $until = null, $openingStock = null, $closingStock = null)
     {
         $map = $this->load($from, $until);
         $salesCodes = array();
@@ -185,8 +185,10 @@ class OhadaStatements
             $sales = round($sales + $amount, 2);
         }
         $purchases = $this->charge($map, array('601'));
-        $closingStock = $this->stockOnHand($until);
-        $gross = round($sales - $purchases, 2);
+        $openingStock = $openingStock === null ? 0.0 : round((float) $openingStock, 2);
+        $closingStock = $closingStock === null ? 0.0 : round((float) $closingStock, 2);
+        $cogs = round($openingStock + $purchases - $closingStock, 2);
+        $gross = round($sales - $cogs, 2);
 
         $named = array(
             array('661', 'Salaries and wages'),
@@ -240,10 +242,10 @@ class OhadaStatements
             array(
                 $this->total('Total sales', $sales),
                 $this->head('Cost of goods sold'),
-                $this->line('Opening stock', 0),
+                $this->stockLine('Opening stock', $openingStock, 'opening'),
                 $this->line('Purchases', $purchases),
-                $this->line('Closing stock (balance sheet only)', $closingStock),
-                $this->total('Cost of goods sold', $purchases),
+                $this->stockLine('Closing stock', $closingStock, 'closing'),
+                $this->total('Cost of goods sold', $cogs),
                 $this->total('Gross profit', $gross),
                 $this->head('Operating expenses'),
             ),
@@ -273,7 +275,7 @@ class OhadaStatements
             'kind' => 'income',
             'sections' => array(array('title' => 'Income statement', 'lines' => $lines)),
             'product_total' => $sales,
-            'charge_total' => round($purchases + $expenses + $bankCharges + $interestExpense + $haoCharge + $tax, 2),
+            'charge_total' => round($cogs + $expenses + $bankCharges + $interestExpense + $haoCharge + $tax, 2),
             'result' => $net,
         );
     }
@@ -566,6 +568,14 @@ class OhadaStatements
     protected function line($name, $detail)
     {
         return array('name' => $name, 'detail' => round((float) $detail, 2), 'total' => null, 'strong' => false, 'head' => false);
+    }
+
+    protected function stockLine($name, $detail, $field)
+    {
+        $line = $this->line($name, $detail);
+        $line['stock'] = $field;
+
+        return $line;
     }
 
     protected function total($name, $amount)

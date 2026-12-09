@@ -75,7 +75,7 @@
                         <button class="pay-plus" type="button" id="addPhone" title="Add a number">+</button>
                         <span class="pay-muted" id="newPayoutTotal"></span>
                         @if(Auth::user()->canSendPayout())
-                        <button class="pay-go" type="submit">Pay</button>
+                        <button class="pay-go js-pay-code" type="submit">Pay</button>
                         @endif
                     </div>
                 </form>
@@ -127,7 +127,7 @@
                                         <input type="hidden" name="id" value="{{ $row->id }}">
                                         <input type="hidden" name="action" value="approve">
                                         <input type="hidden" name="back" value="index">
-                                        <button class="pay-open" type="submit" style="border:0;cursor:pointer;background:#e7f6ee;color:#178a45" onclick="return confirm('Accept this payout and send the money? The client will be told when it is paid.')">Accept</button>
+                                        <button class="pay-open js-pay-code" type="submit" style="border:0;cursor:pointer;background:#e7f6ee;color:#178a45">Accept</button>
                                     </form>
                                     @endif
                                     <form method="POST" action="{{ route('payout.request.revise') }}" class="payout-reject">
@@ -203,7 +203,7 @@
                                             @csrf
                                             <input type="hidden" name="id" value="{{ $row->id }}">
                                             @if(Auth::user()->canSendPayout())
-                                            <button class="pay-open" type="submit" style="border:0;cursor:pointer" onclick="return confirm('Pay this person?')">Pay</button>
+                                            <button class="pay-open js-pay-code" type="submit" style="border:0;cursor:pointer">Pay</button>
                                             @endif
                                         </form>
                                         <form method="POST" action="{{ route('payout.drop') }}">
@@ -297,7 +297,7 @@
                     @if($open->status === 'pending')
                         <div class="pay-actions">
                             @if(Auth::user()->canSendPayout())
-                            <button class="pay-go" type="submit" id="payoutButton">Pay</button>
+                            <button class="pay-go js-pay-code" type="submit" id="payoutButton">Pay</button>
                             @endif
                             <span class="pay-muted" id="payoutTotal"></span>
                         </div>
@@ -652,4 +652,5 @@
     });
 })();
 </script>
+@include('payout.partials.code', ['codeUrl' => route('payout.code'), 'codeField' => 'payout_otp'])
 @endsection

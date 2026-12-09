@@ -638,14 +638,8 @@ class PayoutController extends Controller
 
             return null;
         }
-        if (strpos((string) $confirmed, 'WhatsApp') !== false) {
-            $this->holdPayoutDraft($request);
-        }
-        $bag = strpos((string) $confirmed, 'could not') !== false || strpos((string) $confirmed, 'Add a WhatsApp') !== false
-            ? 'not_permitted'
-            : 'message';
 
-        return redirect()->to($back)->withInput()->with($bag, $confirmed);
+        return redirect()->to($back)->withInput()->with('not_permitted', $confirmed);
     }
 
     protected function holdPayoutDraft(Request $request)
@@ -1316,11 +1310,18 @@ class PayoutController extends Controller
         }
         $confirmed = \App\Support\PayoutOtp::confirm($request, $requesterPhone);
         if ($confirmed !== true) {
-            if (strpos((string) $confirmed, 'WhatsApp') !== false) {
+            $posted = preg_replace('/\D/', '', (string) $request->input('payout_otp', ''));
+            if ($posted === '') {
+                $issued = \App\Support\PayoutOtp::issue($request, $requesterPhone);
+                if ($issued !== true) {
+                    return back()->withInput()->with('not_permitted', $issued);
+                }
                 $this->holdPayoutDraft($request);
+
+                return back()->withInput()->with('message', 'A confirmation code was sent to your WhatsApp. Enter it and submit again.');
             }
 
-            return back()->withInput()->with(strpos((string) $confirmed, 'could not') !== false ? 'not_permitted' : 'message', $confirmed);
+            return back()->withInput()->with('not_permitted', $confirmed);
         }
         $request->session()->forget('payout_draft');
         $request->session()->forget('payout_otp_action');
@@ -1990,6 +1991,25 @@ class PayoutController extends Controller
     protected function tenantId()
     {
         return app(CloudTenantContext::class)->id();
+    }
+
+    public function sendCode(Request $request)
+    {
+        $this->guard();
+        $user = Auth::user();
+        if (! $user || ! $user->canSendPayout()) {
+            return response()->json(['ok' => false, 'message' => 'You cannot send a withdrawal. Nothing was paid.'], 403);
+        }
+        $phone = trim((string) $user->whatsappPhone());
+        if ($phone === '') {
+            return response()->json(['ok' => false, 'message' => 'Add a WhatsApp number on your account before sending money. Nothing was paid.'], 422);
+        }
+        $issued = \App\Support\PayoutOtp::issue($request, $phone);
+        if ($issued !== true) {
+            return response()->json(['ok' => false, 'message' => $issued], 422);
+        }
+
+        return response()->json(['ok' => true, 'message' => 'The code was sent to your WhatsApp. Enter it here. Nothing is paid until you approve.']);
     }
 
     protected function guard()

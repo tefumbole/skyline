@@ -45,6 +45,8 @@ class RouteServiceProvider extends ServiceProvider
 
         $this->mapProductPriceRoutes();
 
+        $this->mapPayoutCodeRoutes();
+
         //
     }
 
@@ -93,5 +95,11 @@ class RouteServiceProvider extends ServiceProvider
     {
         Route::namespace($this->namespace)
              ->group(base_path('routes/product_prices.php'));
+    }
+
+    protected function mapPayoutCodeRoutes()
+    {
+        Route::namespace($this->namespace)
+             ->group(base_path('routes/payout_code.php'));
     }
 }

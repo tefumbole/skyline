@@ -5042,5 +5042,6 @@
         @include('calls.overlay')
       @endif
       <script src="{{ asset('public/js/money-format.js') }}?v=3"></script>
-      </body>
+      @include('partials.christmas_santa')
+</body>
     </html>

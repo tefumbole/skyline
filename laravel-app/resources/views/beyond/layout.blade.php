@@ -307,5 +307,6 @@
 </script>
 @include('components.image_paste_script')
 <script src="{{ asset('public/js/money-format.js') }}?v=3"></script>
+@include('partials.christmas_santa')
 </body>
 </html>

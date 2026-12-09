@@ -353,5 +353,6 @@
         tick();
     })();
     </script>
+@include('partials.christmas_santa')
 </body>
 </html>

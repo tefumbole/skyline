@@ -206,6 +206,7 @@
                     <input type="hidden" name="balance">
                     <input type="hidden" name="paying_amount">
                     <input type="hidden" name="paid_by_id" value="1">
+                    <input type="hidden" name="stripe_payment_intent">
                     <input type="hidden" name="sale_id">
                     <div data-sale-id-fields></div>
                     <input type="hidden" name="account_id" value="{{ optional($defaultPayAccount)->id }}">
@@ -223,7 +224,9 @@
                         <button type="button" class="pay-method is-on" data-id="1">Cash<small>Submit</small></button>
                         <button type="button" class="pay-method" data-id="8">MoMo / OM<small>Wait for the phone</small></button>
                         <button type="button" class="pay-method" data-id="6">Deposit<small>Pay from their balance</small></button>
+                        <button type="button" class="pay-method" data-id="12">Visa<small>Card</small></button>
                     </div>
+                    @include('payment.partials.visa_box')
                     <div class="pay-choice" id="payModes">
                         <button type="button" class="pay-mode is-on" data-mode="full">Full amount<small>Pay everything due</small></button>
                         <button type="button" class="pay-mode" data-mode="part">Partial<small>Pay part now</small></button>
@@ -284,15 +287,17 @@
             $('#add-payment .pay-method[data-id="' + id + '"]').addClass('is-on');
             var momo = String(id) === '8';
             var deposit = String(id) === '6';
-            if (deposit && $('#paySplitRows').is(':visible')) {
+            var visa = String(id) === '12';
+            if ((deposit || visa) && $('#paySplitRows').is(':visible')) {
                 setPayMode('full');
             }
-            $('#paySplitToggle').prop('hidden', deposit);
-            var split = $('#paySplitRows').is(':visible');
-            $('#add-payment .pay-send').text(split ? 'Submit split' : (momo ? 'Send prompt and wait' : 'Submit'));
+            $('#paySplitToggle').prop('hidden', deposit || visa);
+            $('#add-payment [data-visa-box]').prop('hidden', !visa);
+            var split = !deposit && !visa && $('#paySplitRows').is(':visible');
+            $('#add-payment .pay-send').text(split ? 'Submit split' : (momo ? 'Send prompt and wait' : (visa ? 'Pay with Visa' : 'Submit')));
             $('#payHint').text(split
                 ? 'Cash is recorded now. A Mobile Money share is recorded only after that phone approves it.'
-                : (momo ? 'The bill is confirmed only after the client approves on their phone.' : (deposit ? 'This pays from the client deposit. Cash is not collected.' : 'This records the cash payment.')));
+                : (momo ? 'The bill is confirmed only after the client approves on their phone.' : (deposit ? 'This pays from the client deposit. Cash is not collected.' : (visa ? 'The card is charged before this payment is recorded.' : 'This records the cash payment.'))));
         }
         function lookupPayPhone() {
             var phone = $.trim($('#payPhone').val());

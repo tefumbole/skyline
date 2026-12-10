@@ -112,6 +112,23 @@ class PaymentController extends Controller
                 ->with('message', 'Payment created successfully')
                 ->with('payment_receipt_url', $this->receiptLink($sales->pluck('id')->all()));
         }
+        if ($paidBy === 12) {
+            $visa = \App\Support\VisaPay::settled($request->input('stripe_payment_intent'), $amount);
+            if ($visa !== true) {
+                return redirect()->route('payment.index')->with('not_permitted', $visa);
+            }
+            $note = 'Visa '.$request->input('stripe_payment_intent');
+            foreach ($slices as $saleId => $slice) {
+                $sale = Sale::find($saleId);
+                if ($sale) {
+                    $this->recordCashSlice($sale, $slice, $request->input('account_id'), 'Visa', $note);
+                }
+            }
+
+            return redirect()->route('payment.index')
+                ->with('message', 'Visa payment created successfully')
+                ->with('payment_receipt_url', $this->receiptLink($sales->pluck('id')->all()));
+        }
 
         foreach ($slices as $saleId => $slice) {
             $sale = Sale::find($saleId);
@@ -123,6 +140,20 @@ class PaymentController extends Controller
         return redirect()->route('payment.index')
             ->with('message', 'Payment created successfully')
             ->with('payment_receipt_url', $this->receiptLink($sales->pluck('id')->all()));
+    }
+
+    public function visaIntent(Request $request)
+    {
+        try {
+            $intent = \App\Support\VisaPay::open($request->input('amount'));
+        } catch (\Throwable $e) {
+            return response()->json(['message' => $e->getMessage()], 422);
+        }
+
+        return response()->json([
+            'id' => $intent->id,
+            'client_secret' => $intent->client_secret,
+        ]);
     }
 
     public function collected()
@@ -519,7 +550,7 @@ class PaymentController extends Controller
         return $slices;
     }
 
-    protected function recordCashSlice(Sale $sale, $amount, $accountId, $method = 'Cash')
+    protected function recordCashSlice(Sale $sale, $amount, $accountId, $method = 'Cash', $note = 'Combined client bill')
     {
         $amount = round((float) $amount, 2);
         if ($amount <= 0) {
@@ -552,7 +583,7 @@ class PaymentController extends Controller
         $payment->amount = $amount;
         $payment->change = 0;
         $payment->paying_method = $method ?: 'Cash';
-        $payment->payment_note = 'Combined client bill';
+        $payment->payment_note = $note ?: 'Combined client bill';
         $payment->save();
     }
 

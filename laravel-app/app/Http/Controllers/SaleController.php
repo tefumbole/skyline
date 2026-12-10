@@ -492,6 +492,14 @@ class SaleController extends Controller
         if (! empty($data['pos']) && $this->waiterNeedsTable($request)) {
             return back()->with('not_permitted', 'Select a table before placing this order.');
         }
+        if ((int) (isset($data['paid_by_id']) ? $data['paid_by_id'] : 0) === 12) {
+            $visaAmount = (float) str_replace(',', '', (string) (isset($data['paid_amount']) ? $data['paid_amount'] : 0));
+            $visa = \App\Support\VisaPay::settled(isset($data['stripe_payment_intent']) ? $data['stripe_payment_intent'] : '', $visaAmount);
+            if ($visa !== true) {
+                return back()->with('not_permitted', $visa);
+            }
+            $data['payment_note'] = trim((isset($data['payment_note']) ? $data['payment_note'] : '').' '.$data['stripe_payment_intent']);
+        }
         if (! empty($data['pos']) && (int) (isset($data['paid_by_id']) ? $data['paid_by_id'] : 0) === 6) {
             $depositCustomer = Customer::find($data['customer_id']);
             $available = $depositCustomer ? ((float) $depositCustomer->deposit - (float) $depositCustomer->expense) : 0;
@@ -922,6 +930,8 @@ class SaleController extends Controller
                 $paying_method = 'Paypal';
             elseif($data['paid_by_id'] == 6)
                 $paying_method = 'Deposit';
+            elseif ((int) $data['paid_by_id'] === 12)
+                $paying_method = 'Visa';
             elseif($data['paid_by_id'] == 7) {
                 $paying_method = 'Points';
                 $lims_payment_data->used_points = $data['used_points'];
@@ -3645,6 +3655,13 @@ class SaleController extends Controller
                 return redirect()->back()->with('not_permitted', 'The deposit balance is '.number_format(max(0, $available), 0, '.', ' ').' XAF.');
             }
         }
+        if ($paidBy === 12) {
+            $visa = \App\Support\VisaPay::settled(isset($data['stripe_payment_intent']) ? $data['stripe_payment_intent'] : '', $data['amount']);
+            if ($visa !== true) {
+                return redirect()->back()->with('not_permitted', $visa);
+            }
+            $data['payment_note'] = trim((isset($data['payment_note']) ? $data['payment_note'] : '').' '.$data['stripe_payment_intent']);
+        }
         if (! isset($data['payment_note'])) {
             $data['payment_note'] = '';
         }
@@ -3690,7 +3707,7 @@ class SaleController extends Controller
         elseif($data['paid_by_id'] == 8)
             $paying_method = 'Momo/Orange';
         elseif($data['paid_by_id'] == 12)
-            $paying_method = 'VISA';
+            $paying_method = 'Visa';
         else
             $paying_method = 'Cash';
 

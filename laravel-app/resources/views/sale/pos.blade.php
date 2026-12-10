@@ -1807,6 +1807,7 @@
                                                         </div>
                                                         <div class="col-md-6 mt-1">
                                                             <input type="hidden" name="paid_by_id">
+                                                            <input type="hidden" name="stripe_payment_intent">
                                                             <label>{{trans('file.Paid By')}}</label>
                                                             <select name="paid_by_id_select" class="form-control selectpicker">
                                                                 <option value="1">Cash</option>
@@ -1987,8 +1988,10 @@
                                             <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px;">
                                                 <button type="button" class="pos-pay-method" data-method="cash" style="min-height:52px;border:1px solid #d7deea;border-radius:14px;background:#fff;color:#0c1830;font-weight:700;">Cash<small style="display:block;color:#5c6b82;">Submit</small></button>
                                                 <button type="button" class="pos-pay-method is-on" data-method="momo" style="min-height:52px;border:1px solid #0c1830;border-radius:14px;background:#0c1830;color:#fff;font-weight:700;">MoMo / OM<small style="display:block;color:#e1b368;">Wait for the phone</small></button>
-                                                <button type="button" class="pos-pay-method" data-method="deposit" style="min-height:52px;border:1px solid #d7deea;border-radius:14px;background:#fff;color:#0c1830;font-weight:700;grid-column:1 / -1;">Deposit<small style="display:block;color:#5c6b82;">Pay from their balance</small></button>
+                                                <button type="button" class="pos-pay-method" data-method="deposit" style="min-height:52px;border:1px solid #d7deea;border-radius:14px;background:#fff;color:#0c1830;font-weight:700;">Deposit<small style="display:block;color:#5c6b82;">Pay from their balance</small></button>
+                                                <button type="button" class="pos-pay-method" data-method="visa" style="min-height:52px;border:1px solid #d7deea;border-radius:14px;background:#fff;color:#0c1830;font-weight:700;">Visa<small style="display:block;color:#5c6b82;">Card</small></button>
                                             </div>
+                                            @include('payment.partials.visa_box')
                                             <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px;">
                                                 <button type="button" id="pos-pay-full" style="min-height:52px;border:1px solid #0c1830;border-radius:14px;background:#0c1830;color:#fff;font-weight:700;">Full amount<small style="display:block;color:#e1b368;">Pay everything due</small></button>
                                                 <button type="button" id="pos-pay-part" style="min-height:52px;border:1px solid #d7deea;border-radius:14px;background:#fff;color:#0c1830;font-weight:700;">Partial<small style="display:block;color:#5c6b82;">Pay part now</small></button>
@@ -3927,7 +3930,8 @@
                 });
                 $(this).find('small').css('color', on ? '#e1b368' : '#5c6b82');
             });
-            $('#momo-collect-go').text(method === 'momo' ? 'Send prompt and wait' : 'Submit');
+            $('#momo-collect [data-visa-box]').prop('hidden', method !== 'visa');
+            $('#momo-collect-go').text(method === 'momo' ? 'Send prompt and wait' : (method === 'visa' ? 'Pay with Visa' : 'Submit'));
         }
         $("#momo-btn").on("click", function (e) {
             e.preventDefault();
@@ -3985,6 +3989,22 @@
                 }
                 $('#momo-collect').modal('hide');
                 submitPosSale(6, charge);
+                return;
+            }
+            if (method === 'visa') {
+                if (!(charge >= 100)) {
+                    alert('Visa needs a whole amount of at least 100 XAF.');
+                    return;
+                }
+                var visaButton = this;
+                visaButton.disabled = true;
+                window.ChillVisa.charge(document.getElementById('momo-collect'), charge).then(function (paymentIntent) {
+                    $('input[name="stripe_payment_intent"]').val(paymentIntent);
+                    $('#momo-collect').modal('hide');
+                    submitPosSale(12, charge);
+                }).catch(function () {
+                    visaButton.disabled = false;
+                });
                 return;
             }
             if (!(charge >= 100)) {

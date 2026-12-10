@@ -17,7 +17,7 @@ class CothPaymentService
 
     public function cardConfigured()
     {
-        return (bool) (config('services.stripe.secret') ?: getenv('STRIPE_SECRET'));
+        return app(\App\Services\StripeCheckoutService::class)->secret() !== '';
     }
 
     public function start(CothReservation $reservation, $method)
@@ -122,35 +122,25 @@ class CothPaymentService
 
     protected function stripeLink(CothReservation $reservation)
     {
-        $secret = config('services.stripe.secret') ?: getenv('STRIPE_SECRET');
-        Stripe::setApiKey($secret);
         $table = $reservation->table;
-        $session = StripeSession::create([
-            'mode' => 'payment',
-            'payment_method_types' => ['card'],
-            'line_items' => [[
-                'price_data' => [
-                    'currency' => 'xaf',
-                    'unit_amount' => (int) $reservation->amount_due,
-                    'product_data' => [
-                        'name' => 'Chill on the Hill '.($table ? $table->code : 'table'),
-                        'description' => $reservation->stayLabel().' · '.$reservation->reference,
-                    ],
-                ],
-                'quantity' => 1,
-            ]],
-            'success_url' => route('coth.stripe', [], true).'?session_id={CHECKOUT_SESSION_ID}',
-            'cancel_url' => route('coth.checkout', $reservation->public_token),
-            'metadata' => [
+        $result = app(\App\Services\StripeCheckoutService::class)->checkout(
+            'Chill on the Hill '.($table ? $table->code : 'table'),
+            (int) $reservation->amount_due,
+            route('coth.stripe', [], true).'?session_id={CHECKOUT_SESSION_ID}',
+            route('coth.checkout', $reservation->public_token),
+            [
                 'reservation_id' => (string) $reservation->id,
                 'module' => 'coth',
-            ],
-        ]);
-        $reservation->stripe_session_id = $session->id;
+            ]
+        );
+        if (empty($result['ok'])) {
+            throw new \RuntimeException(isset($result['error']) ? $result['error'] : 'Visa could not be opened.');
+        }
+        $reservation->stripe_session_id = $result['id'];
         $reservation->payment_status = 'pending';
         $reservation->save();
 
-        return $session->url;
+        return $result['url'];
     }
 
     protected function reservationFromExternal($external)

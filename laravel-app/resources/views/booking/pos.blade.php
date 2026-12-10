@@ -1181,11 +1181,13 @@
                                         </div>
                                         <div class="col-md-6 mt-1">
                                             <input type="hidden" name="paid_by_id">
+                                            <input type="hidden" name="stripe_payment_intent">
+                                            @include('payment.partials.visa_box')
                                             <label>{{trans('file.Paid By')}}</label>
                                             <select name="paid_by_id_select" class="form-control selectpicker">
                                                 <option value="1">Cash</option>
                                                 <option value="2">Gift Card</option>
-{{--                                                <option value="3">Credit Card</option>--}}
+                                                <option value="12">Visa</option>
                                                 @if(in_array("JE-method", $all_permission))
                                                 <option value="3">JE</option>
                                                 @endif

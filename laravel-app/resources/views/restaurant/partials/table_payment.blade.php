@@ -49,6 +49,7 @@
                 <input type="hidden" name="balance">
                 <input type="hidden" name="paying_amount">
                 <input type="hidden" name="paid_by_id" value="1">
+                <input type="hidden" name="stripe_payment_intent">
                 <input type="hidden" name="sale_id">
                 <input type="hidden" name="account_id" value="{{ optional($defaultPayAccount)->id }}">
                 <input type="hidden" name="redirect_to" value="{{ '/tables/'.$table['id'] }}">
@@ -65,7 +66,9 @@
                     <button type="button" class="pay-method is-on" data-id="1">Cash<small>Submit</small></button>
                     <button type="button" class="pay-method" data-id="8">MoMo / OM<small>Ask the client to confirm</small></button>
                     <button type="button" class="pay-method" data-id="6">Deposit<small>Pay from their balance</small></button>
+                    <button type="button" class="pay-method" data-id="12">Visa<small>Card</small></button>
                 </div>
+                @include('payment.partials.visa_box')
                 <div class="pay-choice" id="payModes">
                     <button type="button" class="pay-mode is-on" data-mode="full">Full amount<small>Pay everything due</small></button>
                     <button type="button" class="pay-mode" data-mode="part">Partial<small>Pay part now</small></button>
@@ -103,8 +106,10 @@
         $('#add-payment .pay-method[data-id="' + id + '"]').addClass('is-on');
         var momo = String(id) === '8';
         var deposit = String(id) === '6';
-        $('#add-payment .pay-send').text(momo ? 'Ask the client to confirm' : 'Submit');
-        $('#payHint').text(momo ? 'The bill stays unpaid until the client confirms.' : (deposit ? 'This pays from the client deposit. Cash is not collected.' : 'This records the cash payment.'));
+        var visa = String(id) === '12';
+        $('#add-payment [data-visa-box]').prop('hidden', !visa);
+        $('#add-payment .pay-send').text(momo ? 'Ask the client to confirm' : (visa ? 'Pay with Visa' : 'Submit'));
+        $('#payHint').text(momo ? 'The bill stays unpaid until the client confirms.' : (deposit ? 'This pays from the client deposit. Cash is not collected.' : (visa ? 'The card is charged before this payment is recorded.' : 'This records the cash payment.')));
     }
     function setPayMode(mode) {
         $('#add-payment .pay-mode').removeClass('is-on');

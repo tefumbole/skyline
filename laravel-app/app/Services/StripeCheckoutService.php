@@ -9,12 +9,24 @@ class StripeCheckoutService
 {
     public function secret()
     {
-        return trim((string) config('services.stripe.secret'));
+        $key = trim((string) config('services.stripe.secret'));
+        if ($key !== '') {
+            return $key;
+        }
+        $setting = \App\PosSetting::latest()->first();
+
+        return $setting ? trim((string) $setting->stripe_secret_key) : '';
     }
 
     public function publishable()
     {
-        return trim((string) config('services.stripe.key'));
+        $key = trim((string) config('services.stripe.key'));
+        if ($key !== '') {
+            return $key;
+        }
+        $setting = \App\PosSetting::latest()->first();
+
+        return $setting ? trim((string) $setting->stripe_public_key) : '';
     }
 
     public function checkout($title, $amount, $successUrl, $cancelUrl, array $metadata = [])
@@ -31,7 +43,6 @@ class StripeCheckoutService
         try {
             $session = StripeSession::create([
                 'mode' => 'payment',
-                'payment_method_types' => ['card'],
                 'line_items' => [[
                     'price_data' => [
                         'currency' => 'xaf',

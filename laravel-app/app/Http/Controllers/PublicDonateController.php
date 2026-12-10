@@ -23,7 +23,9 @@ class PublicDonateController extends Controller
 
     public function show()
     {
-        return view('beyond.donate');
+        return view('beyond.donate', [
+            'visaKey' => app(StripeCheckoutService::class)->publishable(),
+        ]);
     }
 
     public function adminIndex()
@@ -158,6 +160,10 @@ class PublicDonateController extends Controller
             return redirect($return);
         }
         if ($method === 'visa') {
+            $intentId = trim((string) $request->input('stripe_payment_intent'));
+            if ($intentId !== '') {
+                return $this->takeVisa($donation, $intentId, $amount);
+            }
             $card = app(StripeCheckoutService::class)->checkout(
                 'Donation',
                 $amount,
@@ -201,6 +207,41 @@ class PublicDonateController extends Controller
         $donation->save();
 
         return redirect($return);
+    }
+
+    public function visaIntent(Request $request)
+    {
+        try {
+            $intent = \App\Support\VisaPay::open($request->input('amount'));
+        } catch (\Throwable $e) {
+            return response()->json(['message' => $e->getMessage()], 422);
+        }
+
+        return response()->json(['client_secret' => $intent->client_secret]);
+    }
+
+    protected function takeVisa(PublicDonation $donation, $intentId, $amount)
+    {
+        if (PublicDonation::where('campay_reference', $intentId)->exists()) {
+            $donation->status = 'failed';
+            $donation->error = 'This Visa payment is already recorded.';
+            $donation->save();
+
+            return back()->withInput()->with('not_permitted', $donation->error);
+        }
+        $settled = \App\Support\VisaPay::settled($intentId, $amount);
+        if ($settled !== true) {
+            $donation->status = 'failed';
+            $donation->error = is_string($settled) ? substr($settled, 0, 250) : 'The Visa payment was not completed.';
+            $donation->save();
+
+            return back()->withInput()->with('not_permitted', $donation->error);
+        }
+        $donation->campay_reference = $intentId;
+        $donation->save();
+        $this->markPaid($donation);
+
+        return redirect()->route('payments.deposit')->with('message', 'Your deposit of '.number_format($amount, 0, '.', ' ').' XAF has been received.');
     }
 
     public function waiting(Request $request, $token)

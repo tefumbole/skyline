@@ -1,7 +1,13 @@
 (function () {
     var stripe = null;
     var card = null;
+    var expiry = null;
+    var cvc = null;
     var mounted = null;
+    var style = {
+        base: {fontSize: '16px', color: '#0c1830', '::placeholder': {color: '#8aa0b8'}},
+        invalid: {color: '#9b1c1c'}
+    };
 
     function boxFor(scope) {
         if (scope && scope.querySelector) {
@@ -24,13 +30,55 @@
             return Promise.reject(new Error('Visa is not configured.'));
         }
         if (!stripe) stripe = window.Stripe(cfg.key);
-        var mount = box.querySelector('[data-visa-element]');
+        var numberMount = box.querySelector('[data-visa-number]');
+        var mount = numberMount || box.querySelector('[data-visa-element]');
+        if (!mount) return Promise.reject(new Error('The Visa card field is missing.'));
         if (mounted !== mount) {
-            card = stripe.elements().create('card', {hidePostalCode: true});
-            card.mount(mount);
+            var elements = stripe.elements();
+            if (numberMount) {
+                card = elements.create('cardNumber', {style: style, showIcon: true, placeholder: 'Card number'});
+                expiry = elements.create('cardExpiry', {style: style});
+                cvc = elements.create('cardCvc', {style: style, placeholder: 'CVV'});
+                card.mount(numberMount);
+                expiry.mount(box.querySelector('[data-visa-expiry]'));
+                cvc.mount(box.querySelector('[data-visa-cvc]'));
+            } else {
+                card = elements.create('card', {style: style, hidePostalCode: true});
+                card.mount(mount);
+            }
+            card.on('change', function (event) {
+                showError(box, event.error ? event.error.message : '');
+            });
             mounted = mount;
         }
         return Promise.resolve();
+    }
+
+    function cardDetails(box) {
+        var nameInput = box.querySelector('[data-visa-name]');
+        var name = nameInput ? nameInput.value.replace(/^\s+|\s+$/g, '') : '';
+        var details = {card: card};
+        if (name) details.billing_details = {name: name};
+        return details;
+    }
+
+    function watch(box) {
+        if (!box || box.getAttribute('data-visa-watched')) return;
+        box.setAttribute('data-visa-watched', '1');
+        if (window.MutationObserver) {
+            new MutationObserver(function () {
+                if (!box.hidden) ensure(box).catch(function () {});
+            }).observe(box, {attributes: true, attributeFilter: ['hidden']});
+        }
+        if (!box.hidden) ensure(box).catch(function () {});
+    }
+
+    function scan() {
+        var boxes = document.querySelectorAll('[data-visa-box]');
+        for (var i = 0; i < boxes.length; i++) {
+            watch(boxes[i]);
+            if (!boxes[i].hidden) ensure(boxes[i]).catch(function () {});
+        }
     }
 
     window.ChillVisa = window.ChillVisa || {};
@@ -56,7 +104,7 @@
                 if (!response.ok || !data.client_secret) {
                     throw new Error(data.message || 'Visa could not start.');
                 }
-                return stripe.confirmCardPayment(data.client_secret, {payment_method: {card: card}});
+                return stripe.confirmCardPayment(data.client_secret, {payment_method: cardDetails(box)});
             });
         }).then(function (result) {
             if (result.error) throw new Error(result.error.message);
@@ -102,4 +150,11 @@
             form.submit();
         }).catch(function () {});
     }, true);
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', scan);
+    } else {
+        scan();
+    }
+    document.addEventListener('click', function () { setTimeout(scan, 0); });
 })();

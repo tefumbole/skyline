@@ -344,11 +344,15 @@ class PaymentController extends Controller
                 $loose[] = $this->makeBill(collect([$sale]));
                 continue;
             }
-            $id = (int) $customer->id;
-            if (! isset($buckets[$id])) {
-                $buckets[$id] = [];
+            $key = \App\Support\CustomerDuplicates::nameKey($customer->name);
+            if ($key === '') {
+                $loose[] = $this->makeBill(collect([$sale]));
+                continue;
             }
-            $buckets[$id][] = $sale;
+            if (! isset($buckets[$key])) {
+                $buckets[$key] = [];
+            }
+            $buckets[$key][] = $sale;
         }
         $bills = $loose;
         foreach ($buckets as $rows) {

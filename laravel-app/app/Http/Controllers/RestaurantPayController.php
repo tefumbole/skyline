@@ -13,33 +13,41 @@ class RestaurantPayController extends Controller
     public function show($sale, $token)
     {
         $sale = $this->sale($sale, $token);
-        $paidAmount = (float) $sale->paid_amount;
-        $due = max(0, (float) $sale->grand_total - $paidAmount);
-        $empty = (float) $sale->grand_total <= 0.009 && $paidAmount <= 0.009;
+        $sessionId = trim((string) request()->query('session_id'));
+        if ($sessionId !== '') {
+            $this->settleVisa($sale, $sessionId);
+            $sale = $sale->fresh(['customer']);
+        }
+        $group = $this->groupSales($sale);
+        $due = $this->groupDue($group);
+        $empty = $due <= 0.009 && (float) $sale->grand_total <= 0.009 && (float) $sale->paid_amount <= 0.009;
 
         return view('restaurant.pay', [
             'sale' => $sale,
             'due' => $due,
             'empty' => $empty,
-            'paid' => ! $empty && ($paidAmount > 0.009 && ((int) $sale->payment_status === 4 || $due <= 0)),
+            'paid' => ! $empty && $due <= 0.009,
+            'bills' => count($group),
+            'visa' => app(\App\Services\StripeCheckoutService::class)->secret() !== '',
         ]);
     }
 
     public function start(Request $request, $sale, $token)
     {
         $sale = $this->sale($sale, $token);
-        if ((int) $sale->payment_status === 4) {
+        $group = $this->groupSales($sale);
+        $due = $this->groupDue($group);
+        if ($due <= 0) {
             return redirect()->route('restaurant.pay', [$sale->id, SalePayQr::token($sale)])
                 ->with('message', 'This invoice is already paid.');
-        }
-        $due = max(0, (float) $sale->grand_total - (float) $sale->paid_amount);
-        if ($due <= 0) {
-            return back()->with('message', 'This invoice is already paid.');
         }
         \App\Support\TableBoard::releaseToCashier($sale);
         $amount = (int) round((float) $request->input('amount', $due));
         if ($amount < 100 || $amount > (int) round($due) + 1) {
             return back()->with('not_permitted', 'Enter a whole amount of at least 100 XAF, up to the amount still due. Nothing was charged.');
+        }
+        if ($request->input('pay_with') === 'visa') {
+            return $this->startVisa($sale, $token, $amount);
         }
         $customer = $sale->customer;
         $campay = app(\App\Services\CampayCollectService::class);
@@ -70,6 +78,8 @@ class RestaurantPayController extends Controller
             'paid' => false,
             'waiting' => true,
             'amount' => $amount,
+            'bills' => count($group),
+            'visa' => false,
             'statusUrl' => route('restaurant.pay.status', [$sale->id, $token]),
         ]);
     }
@@ -79,9 +89,6 @@ class RestaurantPayController extends Controller
         $sale = $this->sale($sale, $token);
         $key = 'invoice-momo:'.$sale->id.':'.$token;
         $pending = \Illuminate\Support\Facades\Cache::get($key);
-        if ((int) $sale->payment_status === 4 && (float) $sale->paid_amount > 0.009) {
-            return response()->json(['status' => 'paid']);
-        }
         if (! is_array($pending)) {
             return response()->json(['status' => 'failed', 'message' => 'This payment request has expired. Nothing was marked paid.']);
         }
@@ -92,14 +99,10 @@ class RestaurantPayController extends Controller
         $pattern = '/^'.preg_quote($pending['external'], '/').'$/';
         $outcome = $campay->collectionOutcome($pending['reference'], $pending['amount'], $pending['phone'], $pattern);
         if ($outcome['state'] === 'paid' && ! empty($outcome['confirmed'])) {
-            $result = RestaurantPayments::recordGateway($sale, $pending['amount'], $pending['reference'], null);
-            if (in_array($result, ['recorded', 'duplicate', 'paid'], true)) {
-                \Illuminate\Support\Facades\Cache::forget($key);
+            $this->settleGroup($sale, $pending['amount'], $pending['reference'], 'Momo/Orange');
+            \Illuminate\Support\Facades\Cache::forget($key);
 
-                return response()->json(['status' => 'paid']);
-            }
-
-            return response()->json(['status' => 'pending']);
+            return response()->json(['status' => 'paid']);
         }
         if ($outcome['state'] === 'failed') {
             \Illuminate\Support\Facades\Cache::forget($key);
@@ -127,10 +130,9 @@ class RestaurantPayController extends Controller
             ? $this->verifyCampayTransaction($reference, null, null, (string) $sale->id)
             : null;
         if ($verified) {
-            $result = RestaurantPayments::recordGateway($sale, $verified['amount'], $reference, null);
-            if ($result === 'duplicate' || $result === 'paid' || $result === 'recorded') {
-                return $back->with('message', 'Payment received. Thank you.');
-            }
+            $this->settleGroup($sale, $verified['amount'], $reference, 'Momo/Orange');
+
+            return $back->with('message', 'Payment received. Thank you.');
         }
         $status = strtoupper(trim((string) $request->input('status', '')));
         if ($status === '' || $status === 'PENDING') {
@@ -194,12 +196,13 @@ class RestaurantPayController extends Controller
                 $verified = $this->verifyCampayTransaction($reference, null, null, $external);
             }
             if ($verified) {
-                $result = RestaurantPayments::recordGateway(
+                $this->settleGroup(
                     $sale,
                     $verified['amount'],
                     $reference,
-                    is_array($pending) && isset($pending['user_id']) ? $pending['user_id'] : null
+                    'Momo/Orange'
                 );
+                $result = RestaurantPayments::hasReference($sale->id, $reference) ? 'recorded' : 'failed';
                 if ($result === 'recorded' && is_array($pending) && ! empty($pending['table_note'])) {
                     app(SaleController::class)->stampTablePayment(
                         $sale->id,
@@ -262,5 +265,145 @@ class RestaurantPayController extends Controller
         }
 
         return false;
+    }
+
+    protected function startVisa(Sale $sale, $token, $amount)
+    {
+        $back = route('restaurant.pay', [$sale->id, $token]);
+        $card = app(\App\Services\StripeCheckoutService::class)->checkout(
+            optional($sale->customer)->name ?: 'Invoice',
+            $amount,
+            $back.'?session_id={CHECKOUT_SESSION_ID}',
+            $back,
+            ['sale' => (string) $sale->id, 'amount' => (string) $amount]
+        );
+        if (empty($card['ok'])) {
+            return back()->with('not_permitted', isset($card['error']) ? $card['error'] : 'VISA could not be opened.');
+        }
+
+        return redirect($card['url']);
+    }
+
+    protected function settleVisa(Sale $sale, $sessionId)
+    {
+        $paid = app(\App\Services\StripeCheckoutService::class)->paidSession($sessionId);
+        if (! $paid || $paid['amount'] < 100) {
+            return;
+        }
+        $this->settleGroup($sale, $paid['amount'], $paid['id'], 'Visa');
+    }
+
+    protected function settleGroup(Sale $sale, $amount, $reference, $method)
+    {
+        $left = (int) round((float) $amount);
+        $reference = trim((string) $reference);
+        if ($left < 1 || $reference === '') {
+            return;
+        }
+        foreach ($this->groupSales($sale) as $row) {
+            if ($left < 1) {
+                break;
+            }
+            if (\App\Payment::where('sale_id', $row->id)->where('payment_note', 'like', '%'.$reference.'%')->exists()) {
+                $taken = (int) round((float) \App\Payment::where('sale_id', $row->id)->where('payment_note', 'like', '%'.$reference.'%')->sum('amount'));
+                $left -= $taken;
+                continue;
+            }
+            $due = (int) round(max(0, (float) $row->grand_total - (float) $row->paid_amount));
+            if ($due < 1) {
+                continue;
+            }
+            $slice = $due < $left ? $due : $left;
+            $this->recordSlice($row, $slice, $reference, $method);
+            $left -= $slice;
+        }
+    }
+
+    protected function recordSlice(Sale $sale, $amount, $reference, $method)
+    {
+        $amount = round((float) $amount, 2);
+        if ($amount <= 0) {
+            return;
+        }
+        \Illuminate\Support\Facades\DB::transaction(function () use ($sale, $amount, $reference, $method) {
+        $locked = Sale::where('id', $sale->id)->lockForUpdate()->first();
+        if (! $locked) {
+            return;
+        }
+        if (\App\Payment::where('sale_id', $locked->id)->where('payment_note', 'like', '%'.$reference.'%')->exists()) {
+            return;
+        }
+        $locked->paid_amount = (float) $locked->paid_amount + $amount;
+        $balance = (float) $locked->grand_total - (float) $locked->paid_amount;
+        if ($balance <= 0.009) {
+            $locked->payment_status = 4;
+        } elseif ((float) $locked->paid_amount > 0.009) {
+            $locked->payment_status = 3;
+        } else {
+            $locked->payment_status = 2;
+        }
+        $locked->save();
+        $sale->payment_status = $locked->payment_status;
+        $sale->paid_amount = $locked->paid_amount;
+        $note = stripos((string) $method, 'visa') !== false
+            ? 'Visa '.$reference
+            : RestaurantPayments::gatewayNote($reference);
+        $payment = new Payment();
+        $payment->user_id = null;
+        $payment->sale_id = $locked->id;
+        $payment->account_id = 1;
+        $payment->payment_reference = 'spr-'.date('Ymd').'-'.date('His');
+        $payment->amount = $amount;
+        $payment->change = 0;
+        $payment->paying_method = $method;
+        $payment->payment_note = $note;
+        $payment->save();
+        $customer = $locked->customer ?: \App\Customer::find($locked->customer_id);
+        \App\Support\PaymentNotice::send($customer, $locked, $method, $amount);
+        });
+    }
+
+    protected function groupSales(Sale $sale)
+    {
+        $sale->load('customer');
+        $customer = $sale->customer;
+        $name = $customer ? trim((string) $customer->name) : '';
+        if ($name === '' || strcasecmp($name, 'Walk-in') === 0 || strcasecmp($name, 'WALKIN') === 0) {
+            return collect([$sale]);
+        }
+        $key = \App\Support\CustomerDuplicates::nameKey($name);
+        $ids = [];
+        foreach (\App\Customer::query()->get(['id', 'name']) as $row) {
+            if (\App\Support\CustomerDuplicates::nameKey($row->name) === $key) {
+                $ids[] = (int) $row->id;
+            }
+        }
+        if (! in_array((int) $sale->customer_id, $ids, true)) {
+            $ids[] = (int) $sale->customer_id;
+        }
+        $open = Sale::with('customer')
+            ->whereIn('customer_id', $ids)
+            ->where('payment_status', '!=', 4)
+            ->whereRaw('COALESCE(grand_total, 0) - COALESCE(paid_amount, 0) > 0.009')
+            ->orderBy('id')
+            ->get();
+        if ($open->count() < 1) {
+            return collect([$sale]);
+        }
+        $anchor = (int) $sale->id;
+
+        return $open->sortBy(function ($row) use ($anchor) {
+            return (int) $row->id === $anchor ? 0 : 1;
+        })->values();
+    }
+
+    protected function groupDue($sales)
+    {
+        $due = 0;
+        foreach ($sales as $sale) {
+            $due += max(0, (float) $sale->grand_total - (float) $sale->paid_amount);
+        }
+
+        return $due;
     }
 }

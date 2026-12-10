@@ -22,6 +22,7 @@
         .pay-choice button small { display: block; color: #5c6b82; font-weight: 600; }
         .pay-choice button.is-on { border-color: #0c1830; background: #0c1830; color: #fff; }
         .pay-choice button.is-on small { color: #e1b368; }
+        .pay-choice button:disabled { opacity: .45; }
         .pay-send { width: 100%; min-height: 48px; border: 0; border-radius: 14px; background: #e1b368; color: #0c1830; font-weight: 700; font-size: 16px; }
         .pay-hint, .pay-left { margin-top: 8px; color: #5c6b82; font-size: 13px; }
         .bad { color: #9b1c1c; font-weight: 700; }
@@ -34,7 +35,7 @@
     <div class="pay-head">
         <div class="pay-kicker">Add payment</div>
         <h1>{{ optional($sale->customer)->name ?: 'Your bill' }}</h1>
-        <div class="pay-ref">{{ $sale->reference_no }}</div>
+        <div class="pay-ref">@if(!empty($bills) && (int) $bills > 1){{ (int) $bills }} bills for {{ optional($sale->customer)->name }}@else{{ $sale->reference_no }}@endif</div>
     </div>
     <div class="pay-body">
         <div class="pay-due">
@@ -57,9 +58,16 @@
         @else
             <form method="post" action="{{ route('restaurant.pay.start', [$sale->id, \App\Support\SalePayQr::token($sale)]) }}" id="pay-form">
                 @csrf
-                <label for="momo_phone">Mobile Money number</label>
-                <input id="momo_phone" name="momo_phone" inputmode="tel" autocomplete="tel" value="{{ old('momo_phone', optional($sale->customer)->phone_number) }}" required>
-                <p class="pay-hint" id="phone-note"></p>
+                <input type="hidden" name="pay_with" id="pay-with" value="momo">
+                <div class="pay-choice" id="method-choice">
+                    <button type="button" class="is-on" id="method-momo">MoMo<small>MTN or Orange</small></button>
+                    <button type="button" id="method-visa" @if(empty($visa)) disabled @endif>Visa<small>@if(empty($visa))Not available @else Card @endif</small></button>
+                </div>
+                <div id="phone-row">
+                    <label for="momo_phone">Mobile Money number</label>
+                    <input id="momo_phone" name="momo_phone" inputmode="tel" autocomplete="tel" value="{{ old('momo_phone', optional($sale->customer)->phone_number) }}" required>
+                    <p class="pay-hint" id="phone-note"></p>
+                </div>
                 <div class="pay-choice">
                     <button type="button" class="is-on" id="mode-full">Full amount<small>Pay everything due</small></button>
                     <button type="button" id="mode-part">Partial<small>Pay part now</small></button>
@@ -116,6 +124,11 @@
     var phone = document.getElementById('momo_phone');
     var left = document.getElementById('left-after');
     var form = document.getElementById('pay-form');
+    var methodMomo = document.getElementById('method-momo');
+    var methodVisa = document.getElementById('method-visa');
+    var payWith = document.getElementById('pay-with');
+    var phoneRow = document.getElementById('phone-row');
+    var send = document.getElementById('pay-send');
     if (!amount || !full || !form) return;
     function money(value) {
         return String(value).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
@@ -146,6 +159,18 @@
         note.textContent = ok ? '' : 'Not an MTN or Orange Cameroon number.';
     }
     phone.addEventListener('input', localNote);
+    function setMethod(method) {
+        var visa = method === 'visa';
+        if (visa && methodVisa.disabled) return;
+        payWith.value = visa ? 'visa' : 'momo';
+        methodMomo.classList.toggle('is-on', !visa);
+        methodVisa.classList.toggle('is-on', visa);
+        phoneRow.hidden = visa;
+        phone.required = !visa;
+        send.textContent = visa ? 'Pay with Visa' : 'Send MoMo prompt';
+    }
+    methodMomo.addEventListener('click', function () { setMethod('momo'); });
+    methodVisa.addEventListener('click', function () { setMethod('visa'); });
     paintLeft();
     localNote();
 })();

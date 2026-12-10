@@ -87,4 +87,32 @@ class StripeCheckoutService
 
         return isset($session->payment_status) && $session->payment_status === 'paid';
     }
+
+    public function paidSession($sessionId)
+    {
+        $sessionId = trim((string) $sessionId);
+        if (strpos($sessionId, 'cs_') !== 0 || $this->secret() === '') {
+            return null;
+        }
+        Stripe::setApiKey($this->secret());
+        try {
+            $session = StripeSession::retrieve($sessionId);
+        } catch (\Throwable $e) {
+            \Log::warning('Stripe status failed', ['error' => substr($e->getMessage(), 0, 180)]);
+
+            return null;
+        }
+        if (! isset($session->payment_status) || $session->payment_status !== 'paid') {
+            return null;
+        }
+        $currency = strtolower((string) (isset($session->currency) ? $session->currency : ''));
+        if ($currency !== 'xaf') {
+            return null;
+        }
+
+        return [
+            'id' => (string) $session->id,
+            'amount' => (int) $session->amount_total,
+        ];
+    }
 }

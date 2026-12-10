@@ -349,7 +349,7 @@ class RestaurantPayController extends Controller
             ? 'Visa '.$reference
             : RestaurantPayments::gatewayNote($reference);
         $payment = new Payment();
-        $payment->user_id = null;
+        $payment->user_id = \Auth::id() ?: 1;
         $payment->sale_id = $locked->id;
         $payment->account_id = 1;
         $payment->payment_reference = 'spr-'.date('Ymd').'-'.date('His');

@@ -143,7 +143,7 @@ class RestaurantOrderService
         }
 
         $phone = \App\Support\WhatsAppPhone::normalize($input['phone']);
-        $customer = Customer::where('phone_number', $phone)->first();
+        $customer = \App\Support\CustomerDuplicates::findForOrder(isset($input['name']) ? $input['name'] : '', $phone);
         if (! $customer) {
             $group = CustomerGroup::query()->orderBy('id')->first();
             $customer = Customer::create([

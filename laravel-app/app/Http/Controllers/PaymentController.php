@@ -1496,6 +1496,10 @@ class PaymentController extends Controller
         }
         $hit = app(MobileMoneyHolderService::class)->lookup($phone, true);
         $name = ($hit && ! empty($hit['name'])) ? $hit['name'] : $phone;
+        $named = \App\Support\CustomerDuplicates::findActiveByName($name);
+        if ($named) {
+            return $named;
+        }
         $groupId = \App\CustomerGroup::query()->value('id');
         $payload = [
             'customer_group_id' => $groupId ? $groupId : 1,
@@ -1706,5 +1710,147 @@ class PaymentController extends Controller
             return;
         }
         abort(403);
+    }
+
+    public function requestSelection(Request $request)
+    {
+        $ids = array_values(array_unique(array_filter(array_map('intval', (array) $request->input('ids', [])))));
+        if (count($ids) < 1) {
+            return redirect()->route('payment.index')->with('not_permitted', 'Select the payments to request.');
+        }
+        $sent = 0;
+        $skipped = 0;
+        foreach ($ids as $id) {
+            $sale = Sale::with('customer')->find($id);
+            if ($this->sendSalePaymentLink($sale, null) === null) {
+                $sent++;
+            } else {
+                $skipped++;
+            }
+        }
+        if ($sent < 1) {
+            return redirect()->route('payment.index')->with('not_permitted', 'Nothing was sent. Each bill needs a phone number and at least 100 XAF still due.');
+        }
+        $message = $sent.' payment '.($sent === 1 ? 'request was' : 'requests were').' sent.';
+        if ($skipped > 0) {
+            $message .= ' '.$skipped.' skipped.';
+        }
+
+        return redirect()->route('payment.index')->with('message', $message);
+    }
+
+    public function requestSalePayment(Request $request, $id)
+    {
+        $ids = [];
+        foreach (explode(',', (string) $request->input('sale_ids', $id)) as $part) {
+            $part = (int) $part;
+            if ($part > 0) {
+                $ids[] = $part;
+            }
+        }
+        if (! in_array((int) $id, $ids, true)) {
+            array_unshift($ids, (int) $id);
+        }
+        $sales = Sale::with('customer')->whereIn('id', $ids)->orderByDesc('id')->get();
+        if ($sales->count() < 1) {
+            return back()->with('not_permitted', 'That bill is no longer open.');
+        }
+        $asked = $request->filled('amount')
+            ? (int) round((float) str_replace([',', ' '], '', (string) $request->input('amount')))
+            : null;
+        if ($sales->count() === 1) {
+            $error = $this->sendSalePaymentLink($sales->first(), $asked);
+        } else {
+            $error = $this->sendGroupedPaymentLink($sales, $asked);
+        }
+        if ($error) {
+            return back()->with('not_permitted', $error);
+        }
+        $who = $sales->first()->customer ? $sales->first()->customer->name : 'the client';
+
+        return back()->with('message', 'Payment link sent to '.$who.'.');
+    }
+
+    protected function sendSalePaymentLink($sale, $amount)
+    {
+        if (! $sale || ! $sale->customer || trim((string) $sale->customer->phone_number) === '') {
+            return 'This client does not have a phone number.';
+        }
+        $due = (int) round(max(0, (float) $sale->grand_total - (float) $sale->paid_amount));
+        if ($amount === null) {
+            $amount = $due;
+        }
+        $amount = (int) $amount;
+        if ($due < 100 || $amount < 100 || $amount > $due) {
+            return 'Enter a whole amount from 100 XAF up to the '.$due.' XAF still due.';
+        }
+        $message = \App\Support\WhatsAppMessage::statusBlock('💳', 'Payment Request');
+        $message .= 'Please pay *'.number_format($amount, 0, '.', ' ')." XAF*.\n";
+        $message .= "Tap this link to pay:\n".\App\Support\SalePayQr::payUrl($sale);
+        $message .= \App\Support\WhatsAppMessage::footer();
+        $sent = app(ClientNoticeService::class)->send($sale->customer->phone_number, $message);
+        if ($sent === 'none') {
+            return 'The payment link could not be sent to this phone.';
+        }
+
+        return null;
+    }
+
+    protected function sendGroupedPaymentLink($sales, $amount)
+    {
+        $customer = null;
+        $open = [];
+        $sum = 0;
+        foreach ($sales as $sale) {
+            if (! $customer && $sale->customer && trim((string) $sale->customer->phone_number) !== '') {
+                $customer = $sale->customer;
+            }
+            $due = (int) round(max(0, (float) $sale->grand_total - (float) $sale->paid_amount));
+            if ($due < 100) {
+                continue;
+            }
+            $open[] = ['sale' => $sale, 'due' => $due];
+            $sum += $due;
+        }
+        if (! $customer) {
+            return 'This client does not have a phone number.';
+        }
+        if ($sum < 100) {
+            return 'There is no whole amount of at least 100 XAF left to request.';
+        }
+        if ($amount === null || $amount > $sum) {
+            $amount = $sum;
+        }
+        if ($amount < 100) {
+            return 'Enter a whole amount from 100 XAF up to the '.$sum.' XAF still due.';
+        }
+        $left = $amount;
+        $lines = [];
+        foreach ($open as $row) {
+            if ($left < 100) {
+                break;
+            }
+            $slice = $row['due'] < $left ? $row['due'] : $left;
+            if ($slice < 100) {
+                continue;
+            }
+            $lines[] = ['sale' => $row['sale'], 'amount' => $slice];
+            $left -= $slice;
+        }
+        if (! $lines) {
+            return 'Enter a whole amount from 100 XAF up to the '.$sum.' XAF still due.';
+        }
+        $message = \App\Support\WhatsAppMessage::statusBlock('💳', 'Payment Request');
+        $message .= 'Please pay *'.number_format($amount - $left, 0, '.', ' ')." XAF*.\n";
+        foreach ($lines as $line) {
+            $message .= "\n".number_format($line['amount'], 0, '.', ' ').' XAF: '.\App\Support\SalePayQr::payUrl($line['sale']);
+        }
+        $message .= \App\Support\WhatsAppMessage::footer();
+        $sent = app(ClientNoticeService::class)->send($customer->phone_number, $message);
+        if ($sent === 'none') {
+            return 'The payment link could not be sent to this phone.';
+        }
+
+        return null;
     }
 }

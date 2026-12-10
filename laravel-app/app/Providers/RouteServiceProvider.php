@@ -51,6 +51,8 @@ class RouteServiceProvider extends ServiceProvider
 
         $this->mapVisaPayRoutes();
 
+        $this->mapPaymentRequestRoutes();
+
         //
     }
 
@@ -117,5 +119,11 @@ class RouteServiceProvider extends ServiceProvider
     {
         Route::namespace($this->namespace)
              ->group(base_path('routes/visa_pay.php'));
+    }
+
+    protected function mapPaymentRequestRoutes()
+    {
+        Route::namespace($this->namespace)
+             ->group(base_path('routes/payment_request.php'));
     }
 }

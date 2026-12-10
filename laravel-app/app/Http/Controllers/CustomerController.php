@@ -83,6 +83,14 @@ class CustomerController extends Controller
 
             return redirect()->back()->with('not_permitted', 'Sorry! You are not allowed to access this module');
         }
+        $existingName = $request->input('customer_name', $request->input('name'));
+        if (\App\Support\CustomerDuplicates::findActiveByName($existingName)) {
+            if ($request->ajax() || $request->wantsJson()) {
+                return response()->json(['success' => false, 'message' => 'The customer already exists.'], 422);
+            }
+
+            return back()->withInput()->with('not_permitted', 'The customer already exists.');
+        }
 
         $this->validate($request, [
             'phone_number' => [
@@ -180,6 +188,9 @@ class CustomerController extends Controller
 
     public function update(Request $request, $id)
     {
+        if (\App\Support\CustomerDuplicates::findActiveByName($request->input('customer_name'), $id)) {
+            return back()->withInput()->with('not_permitted', 'The customer already exists.');
+        }
         $this->validate($request, [
             'phone_number' => [
                 'max:255',

@@ -22,6 +22,10 @@
 
     <section>
         @include('payout.partials.style')
+        <div class="pay-toolbar" style="margin:0 0 12px">
+            <button class="pay-go" type="button" id="awaiting-request">Request for payment</button>
+        </div>
+        <form id="awaiting-request-form" method="POST" action="{{ route('payment.request_selection') }}" style="display:none">@csrf</form>
         <style>
             .pay-board { margin-top: 8px; padding: 0 0 12px; border-radius: 18px; background: #fff; box-shadow: 0 12px 32px rgba(12,24,48,.06); overflow: hidden; }
             .pay-board .table-responsive { overflow-x: auto; overflow-y: hidden; }
@@ -69,7 +73,7 @@
                     <th class="pay-delivery">Delivered</th>
                     <th>{{trans('file.Payment Status')}}</th>
                     <th class="pay-date">{{trans('file.Date')}}</th>
-                    <th>{{trans('file.Add Payment')}}</th>
+                    <th class="not-exported">{{trans('file.Add Payment')}}</th>
                 </tr>
                 </thead>
                 <tbody>
@@ -95,6 +99,9 @@
                         <td class="pay-date">{{ $bill['latest'] ? date('Y-m-d', strtotime($bill['latest'])) : '' }}</td>
                         <td class="pay-actions">
                             <div class="pay-tools">
+                            @if((int) round($bill['due']) >= 100)
+                            <button type="button" class="request-payment btn btn-sm btn-primary" data-id="{{ $bill['sale_ids'][0] }}" data-ids="{{ implode(',', $bill['sale_ids']) }}" data-due="{{ (int) round($bill['due']) }}" data-name="{{ $bill['name'] }}" data-ref="{{ $bill['orders'] > 1 ? $bill['orders'].' orders' : ($bill['references'][0] ?? '') }}"><i class="fa fa-whatsapp"></i> Request payment</button>
+                            @endif
                             @if($bill['due'] > 0.009)
                             <button type="button" class="add-payment btn btn-sm btn-success" data-id="{{ $bill['sale_ids'][0] }}" data-sale-ids="{{ implode(',', $bill['sale_ids']) }}" data-name="{{ e($bill['name']) }}" data-phone="{{ e($bill['phone']) }}" data-ref="{{ $bill['orders'] > 1 ? $bill['orders'].' orders' : e($bill['references'][0]) }}" data-due="{{ $bill['due'] }}" data-toggle="modal" data-target="#add-payment"><i class="fa fa-plus"></i>{{ trans('file.Add Payment') }}</button>
                             @endif
@@ -776,5 +783,89 @@
             pin();
         })();
 
+        function awaitingSaleIds() {
+            var ids = [];
+            if (!window.jQuery || !jQuery.fn.dataTable || !jQuery.fn.dataTable.isDataTable('#biller-table')) return ids;
+            jQuery('#biller-table').DataTable().rows({ selected: true }).every(function () {
+                var raw = jQuery(this.node()).attr('data-sale-ids') || jQuery(this.node()).attr('data-id') || '';
+                String(raw).split(',').forEach(function (part) {
+                    var id = parseInt(part, 10);
+                    if (id) ids.push(String(id));
+                });
+            });
+            return ids;
+        }
+        function openPaymentRequest(button) {
+            var due = parseInt(button.getAttribute('data-due'), 10) || 0;
+            var form = document.getElementById('request-payment-form');
+            form.action = @json(url('sales')) + '/' + button.getAttribute('data-id') + '/request-payment';
+            document.getElementById('request-payment-covers').value = button.getAttribute('data-ids') || '';
+            document.getElementById('request-payment-who').textContent = button.getAttribute('data-name') || 'Client';
+            document.getElementById('request-payment-ref').textContent = button.getAttribute('data-ref') || '';
+            document.getElementById('request-payment-due').textContent = due.toLocaleString() + ' XAF';
+            document.getElementById('request-payment-due').setAttribute('data-due', String(due));
+            document.getElementById('request-payment-amount').value = due ? String(due) : '';
+            jQuery('#request-payment').modal('show');
+        }
+        jQuery(document).on('click', '.request-payment', function (event) {
+            event.preventDefault();
+            openPaymentRequest(this);
+        });
+        jQuery('#awaiting-request').on('click', function () {
+            var table = jQuery('#biller-table').DataTable();
+            var selected = table.rows({ selected: true }).nodes();
+            if (!selected.length) {
+                alert('Select the payments to request.');
+                return;
+            }
+            if (selected.length > 1) {
+                if (!confirm('Send the full amount still due for ' + selected.length + ' bills?')) return;
+                var form = document.getElementById('awaiting-request-form');
+                awaitingSaleIds().forEach(function (id) {
+                    var input = document.createElement('input');
+                    input.type = 'hidden';
+                    input.name = 'ids[]';
+                    input.value = id;
+                    form.appendChild(input);
+                });
+                form.submit();
+                return;
+            }
+            var button = selected[0].querySelector('.request-payment');
+            if (!button) {
+                alert('That bill has no whole amount of at least 100 XAF left to request.');
+                return;
+            }
+            openPaymentRequest(button);
+        });
+        jQuery('#request-payment-form').on('submit', function () {
+            var field = document.getElementById('request-payment-amount');
+            field.value = String(field.value || '').replace(/[^\d]/g, '');
+        });
+
     </script>
+    <div id="request-payment" tabindex="-1" role="dialog" aria-hidden="true" class="modal fade text-left">
+        <div role="document" class="modal-dialog" style="max-width:460px">
+            <div class="modal-content" style="border:0;border-radius:20px;overflow:hidden">
+                <div style="padding:14px 16px;background:#0c1830;color:#fff">
+                    <div style="color:#e1b368;font-size:11px;font-weight:700;letter-spacing:.12em;text-transform:uppercase">Request for payment</div>
+                    <strong id="request-payment-who" style="display:block;margin-top:4px;font-size:20px"></strong>
+                    <div id="request-payment-ref" style="color:rgba(255,255,255,.72);font-size:13px"></div>
+                </div>
+                <form method="POST" id="request-payment-form" action="">
+                    @csrf
+                    <input type="hidden" name="sale_ids" id="request-payment-covers" value="">
+                    <div style="padding:16px;background:#f3f6fb">
+                        <div style="margin-bottom:12px;padding:12px 14px;border-radius:14px;background:#fff">
+                            <div style="color:#5c6b82;font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase">Still due</div>
+                            <strong id="request-payment-due" data-due="0" style="display:block;margin-top:2px;font-size:24px;color:#0c1830">0 XAF</strong>
+                        </div>
+                        <label for="request-payment-amount">Amount to request (XAF)</label>
+                        <input type="text" inputmode="numeric" name="amount" id="request-payment-amount" class="form-control" required autocomplete="off">
+                        <button class="pay-go" type="submit" style="width:100%;margin-top:12px">Send payment link</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
 @endsection

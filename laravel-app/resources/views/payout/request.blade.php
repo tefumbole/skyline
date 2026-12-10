@@ -471,7 +471,7 @@
                 });
                 var visa = value === 'visa';
                 methodHint.textContent = visa
-                    ? 'The client receives a Visa link on WhatsApp and pays on the secure card page.'
+                    ? 'The client receives a Visa link on WhatsApp and can pay by card or Apple Pay.'
                     : 'The phone receives a Mobile Money prompt.';
                 methodLabel.textContent = visa ? 'WhatsApp number' : 'MTN or Orange number';
             });

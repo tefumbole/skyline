@@ -46,7 +46,19 @@ class RestaurantPayController extends Controller
         if ($amount < 100 || $amount > (int) round($due) + 1) {
             return back()->with('not_permitted', 'Enter a whole amount of at least 100 XAF, up to the amount still due. Nothing was charged.');
         }
-        if ($request->input('pay_with') === 'visa') {
+        if ($request->input('pay_with') === 'visa' || trim((string) $request->input('stripe_payment_intent')) !== '') {
+            $intentId = trim((string) $request->input('stripe_payment_intent'));
+            if ($intentId !== '') {
+                $settled = \App\Support\VisaPay::settled($intentId, $amount);
+                if ($settled !== true) {
+                    return back()->with('not_permitted', is_string($settled) ? $settled : 'The Visa payment was not completed. Nothing was marked paid.');
+                }
+                $this->settleGroup($sale, $amount, $intentId, 'Visa');
+
+                return redirect()->route('restaurant.pay', [$sale->id, SalePayQr::token($sale)])
+                    ->with('message', 'Payment received. Thank you.');
+            }
+
             return $this->startVisa($sale, $token, $amount);
         }
         $customer = $sale->customer;
@@ -82,6 +94,23 @@ class RestaurantPayController extends Controller
             'visa' => false,
             'statusUrl' => route('restaurant.pay.status', [$sale->id, $token]),
         ]);
+    }
+
+    public function visaIntent(Request $request, $sale, $token)
+    {
+        $sale = $this->sale($sale, $token);
+        $due = $this->groupDue($this->groupSales($sale));
+        $amount = (int) $request->input('amount');
+        if ($amount < 100 || $amount > (int) round($due) + 1) {
+            return response()->json(['message' => 'Enter a whole amount of at least 100 XAF, up to the amount still due.'], 422);
+        }
+        try {
+            $intent = \App\Support\VisaPay::open($amount);
+        } catch (\Throwable $e) {
+            return response()->json(['message' => $e->getMessage()], 422);
+        }
+
+        return response()->json(['client_secret' => $intent->client_secret]);
     }
 
     public function status($sale, $token)

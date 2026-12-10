@@ -29,6 +29,64 @@ class StripeCheckoutService
         return $setting ? trim((string) $setting->stripe_public_key) : '';
     }
 
+    public function applePayReady()
+    {
+        $cached = \Cache::get('stripe-apple-pay-v1');
+        if (is_array($cached) && ! empty($cached['ok'])) {
+            return $cached;
+        }
+        $secret = $this->secret();
+        if ($secret === '') {
+            return ['country' => 'US', 'ok' => false];
+        }
+        $result = $this->prepareApplePay($secret);
+        if (! empty($result['ok'])) {
+            \Cache::put('stripe-apple-pay-v1', $result, 1440);
+        }
+
+        return $result;
+    }
+
+    protected function prepareApplePay($secret)
+    {
+        Stripe::setApiKey($secret);
+        $country = 'US';
+        try {
+            $account = \Stripe\Account::retrieve();
+            if (! empty($account->country)) {
+                $country = strtoupper((string) $account->country);
+            }
+        } catch (\Throwable $e) {
+        }
+        $domains = ['skylinehotel.org', 'www.skylinehotel.org'];
+        try {
+            $host = strtolower((string) request()->getHost());
+        } catch (\Throwable $e) {
+            $host = '';
+        }
+        if ($host !== '' && strpos($host, '.') !== false && ! in_array($host, ['localhost', '127.0.0.1'], true)) {
+            $domains[] = $host;
+        }
+        $ok = true;
+        foreach (array_unique($domains) as $domain) {
+            try {
+                \Stripe\ApplePayDomain::create(['domain_name' => $domain]);
+            } catch (\Throwable $e) {
+                $message = $e->getMessage();
+                $known = stripos($message, 'already') !== false;
+                if (! $known) {
+                    $ok = false;
+                    \Log::warning('Apple Pay domain was not registered', [
+                        'domain' => $domain,
+                        'error' => substr($message, 0, 160),
+                    ]);
+                }
+            }
+        }
+
+        return ['country' => $country, 'ok' => $ok];
+    }
+
     public function checkout($title, $amount, $successUrl, $cancelUrl, array $metadata = [])
     {
         $secret = $this->secret();

@@ -57,6 +57,11 @@
                 </div>
                 <div id="donateCard" hidden class="mt-4 rounded-xl border border-slate-200 p-4">
                     <p class="text-xs font-bold tracking-wide text-slate-500 m-0 mb-3">VISA</p>
+                    <div data-visa-apple hidden class="mb-4">
+                        <p class="text-xs font-bold tracking-wide text-slate-500 m-0 mb-2">APPLE PAY</p>
+                        <div data-visa-apple-button></div>
+                        <p class="text-xs text-slate-500 m-0 mt-2">Or enter the card below.</p>
+                    </div>
                     <label class="block text-sm font-semibold mb-1" for="donateCardName">Name on card</label>
                     <input id="donateCardName" type="text" autocomplete="cc-name" placeholder="Name on card" class="w-full border border-slate-300 rounded-lg px-3 py-2 mb-3">
                     <label class="block text-sm font-semibold mb-1">Card number</label>
@@ -81,6 +86,14 @@
 @endsection
 
 @push('scripts')
+<script src="https://js.stripe.com/v3/"></script>
+<script>
+window.ChillVisa = window.ChillVisa || {};
+window.ChillVisa.key = @json($visaKey);
+window.ChillVisa.url = @json(route('payments.deposit.visa'));
+window.ChillVisa.country = @json(app(\App\Services\StripeCheckoutService::class)->applePayReady()['country']);
+</script>
+<script src="{{ asset('public/js/visa-pay.js') }}?v=3"></script>
 <script>
 (function () {
     var phone = document.getElementById('donatePhone');
@@ -183,6 +196,17 @@
             visaButton.classList.add('is-on');
             if (cardName && !cardName.value && name.value) cardName.value = name.value;
             mountCard().catch(function (error) { showCardError(error.message || 'Visa is not available.'); });
+            if (window.ChillVisa && window.ChillVisa.mountApple) {
+                window.ChillVisa.mountApple(cardPanel, function () {
+                    return parseInt(document.getElementById('donateAmount').value, 10);
+                }, function (intentId) {
+                    intentInput.value = intentId;
+                    methodInput.disabled = false;
+                    methodInput.value = 'visa';
+                    form.setAttribute('data-visa-sent', '1');
+                    form.submit();
+                });
+            }
             cardPanel.scrollIntoView({block: 'nearest'});
         });
     }

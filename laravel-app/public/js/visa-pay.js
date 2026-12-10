@@ -51,8 +51,117 @@
             });
             mounted = mount;
         }
+        mountApple(box, function () { return amountOn(box); }, function (intentId) {
+            submitPaid(box, intentId);
+        });
         return Promise.resolve();
     }
+
+    function amountOn(box) {
+        var form = box && box.closest ? box.closest('form') : null;
+        var field = form ? (form.querySelector('[name="amount"]') || form.querySelector('[name="paid_amount"]')) : null;
+        var francs = field ? parseInt(field.value, 10) : 0;
+        if (!francs || francs < 100) francs = 100;
+        return francs;
+    }
+
+    function submitPaid(box, intentId) {
+        var form = box && box.closest ? box.closest('form') : null;
+        if (!form || !intentId) return;
+        var intent = form.querySelector('[name="stripe_payment_intent"]');
+        if (!intent) {
+            intent = document.createElement('input');
+            intent.type = 'hidden';
+            intent.name = 'stripe_payment_intent';
+            form.appendChild(intent);
+        }
+        intent.value = intentId;
+        var paid = form.querySelector('[name="paid_by_id"]');
+        if (paid) paid.value = '12';
+        var select = form.querySelector('[name="paid_by_id_select"]');
+        if (select) select.value = '12';
+        form.submit();
+    }
+
+    function mountApple(box, amountFn, done) {
+        var slot = box ? box.querySelector('[data-visa-apple]') : null;
+        if (!slot || slot.getAttribute('data-apple-set') === '1') return;
+        var cfg = window.ChillVisa || {};
+        if (!cfg.key || !window.Stripe) return;
+        if (!stripe) stripe = window.Stripe(cfg.key);
+        var buttonHost = slot.querySelector('[data-visa-apple-button]');
+        if (!buttonHost) return;
+        slot.setAttribute('data-apple-set', '1');
+        var request = stripe.paymentRequest({
+            country: cfg.country || 'US',
+            currency: 'xaf',
+            total: {label: 'Chill on the Hill', amount: amountFn()},
+            requestPayerName: true
+        });
+        function sync() {
+            var francs = amountFn();
+            if (!francs || francs < 100) francs = 100;
+            try { request.update({total: {label: 'Chill on the Hill', amount: francs}}); } catch (error) {}
+        }
+        var form = box.closest ? box.closest('form') : null;
+        if (form) form.addEventListener('input', sync);
+        document.addEventListener('click', function () { setTimeout(sync, 0); });
+        request.canMakePayment().then(function (result) {
+            if (!result || !result.applePay) {
+                slot.hidden = true;
+                return;
+            }
+            var button = stripe.elements().create('paymentRequestButton', {
+                paymentRequest: request,
+                style: {paymentRequestButton: {type: 'default', theme: 'dark', height: '44px'}}
+            });
+            slot.hidden = false;
+            button.mount(buttonHost);
+        }).catch(function () { slot.hidden = true; });
+        request.on('paymentmethod', function (event) {
+            var tokenInput = document.querySelector('input[name="_token"]');
+            var token = tokenInput ? tokenInput.value : '';
+            fetch(cfg.url, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Accept': 'application/json',
+                    'X-CSRF-TOKEN': token
+                },
+                body: JSON.stringify({amount: amountFn()})
+            }).then(function (response) {
+                return response.json().then(function (data) {
+                    if (!response.ok || !data.client_secret) {
+                        throw new Error(data.message || 'Apple Pay could not start.');
+                    }
+                    return stripe.confirmCardPayment(data.client_secret, {
+                        payment_method: event.paymentMethod.id
+                    }, {handleActions: false});
+                });
+            }).then(function (result) {
+                if (result.error) {
+                    event.complete('fail');
+                    throw new Error(result.error.message);
+                }
+                event.complete('success');
+                if (result.paymentIntent && result.paymentIntent.status === 'requires_action') {
+                    return stripe.confirmCardPayment(result.paymentIntent.client_secret);
+                }
+                return result;
+            }).then(function (result) {
+                if (!result || !result.paymentIntent || result.paymentIntent.status !== 'succeeded') {
+                    throw new Error('Apple Pay was not completed.');
+                }
+                done(result.paymentIntent.id);
+            }).catch(function (error) {
+                try { event.complete('fail'); } catch (ignore) {}
+                showError(box, error.message || 'Apple Pay was not completed.');
+            });
+        });
+    }
+
+    window.ChillVisa = window.ChillVisa || {};
+    window.ChillVisa.mountApple = mountApple;
 
     function cardDetails(box) {
         var nameInput = box.querySelector('[data-visa-name]');

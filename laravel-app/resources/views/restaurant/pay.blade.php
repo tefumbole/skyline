@@ -61,7 +61,13 @@
                 <input type="hidden" name="pay_with" id="pay-with" value="momo">
                 <div class="pay-choice" id="method-choice">
                     <button type="button" class="is-on" id="method-momo">MoMo<small>MTN or Orange</small></button>
-                    <button type="button" id="method-visa" @if(empty($visa)) disabled @endif>Visa<small>@if(empty($visa))Not available @else Card @endif</small></button>
+                    <button type="button" id="method-visa" @if(empty($visa)) disabled @endif>Visa<small>@if(empty($visa))Not available @else Card or Apple Pay @endif</small></button>
+                </div>
+                <input type="hidden" name="stripe_payment_intent" id="pay-intent" value="">
+                <div id="pay-apple" data-visa-apple hidden style="margin:0 0 12px;">
+                    <label>Apple Pay</label>
+                    <div data-visa-apple-button></div>
+                    <p class="pay-hint">Or continue with the card.</p>
                 </div>
                 <div id="phone-row">
                     <label for="momo_phone">Mobile Money number</label>
@@ -114,6 +120,14 @@
 })();
 </script>
 @else
+<script src="https://js.stripe.com/v3/"></script>
+<script>
+window.ChillVisa = window.ChillVisa || {};
+window.ChillVisa.key = @json(app(\App\Services\StripeCheckoutService::class)->publishable());
+window.ChillVisa.url = @json(route('restaurant.pay.visa', [$sale->id, \App\Support\SalePayQr::token($sale)]));
+window.ChillVisa.country = @json(app(\App\Services\StripeCheckoutService::class)->applePayReady()['country']);
+</script>
+<script src="{{ asset('public/js/visa-pay.js') }}?v=3"></script>
 <script>
 (function () {
     var due = {{ (int) round((float) $due) }};
@@ -168,6 +182,18 @@
         phoneRow.hidden = visa;
         phone.required = !visa;
         send.textContent = visa ? 'Pay with Visa' : 'Send MoMo prompt';
+        var apple = document.getElementById('pay-apple');
+        if (apple) apple.hidden = !visa;
+        if (visa && window.ChillVisa && window.ChillVisa.mountApple) {
+            window.ChillVisa.mountApple(form, function () {
+                return parseInt(amount.value, 10);
+            }, function (intentId) {
+                var intent = document.getElementById('pay-intent');
+                if (intent) intent.value = intentId;
+                payWith.value = 'visa';
+                form.submit();
+            });
+        }
     }
     methodMomo.addEventListener('click', function () { setMethod('momo'); });
     methodVisa.addEventListener('click', function () { setMethod('visa'); });

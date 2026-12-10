@@ -154,8 +154,14 @@
                 @endif
 
                 <div>
-                    <h1 class="font-serif text-3xl m-0">Reserve your table</h1>
-                    <h2 class="text-lg mt-4 mb-1">Your details</h2>
+                    <h1 class="font-serif text-3xl m-0">Table of {{ (int) $table->capacity }}</h1>
+                    <p class="text-sm text-white/60 mt-2 m-0">{{ (int) $table->capacity }} {{ (int) $table->capacity === 1 ? 'person' : 'people' }} sit at this table. Choose the drinks, then your details.</p>
+                </div>
+
+                @include('beyond.coth._drinks', ['drinkGroups' => $drinkGroups])
+
+                <div>
+                    <h2 class="text-lg mt-2 mb-1">Your details</h2>
                     <p class="text-sm text-white/60 m-0">We'll use this information to confirm your reservation.</p>
                 </div>
 
@@ -221,8 +227,6 @@
                             <input name="email" value="{{ old('email') }}" type="email" placeholder="Email, optional" class="flex-1 bg-transparent outline-none text-white placeholder-white/35">
                         </div>
                     </label>
-
-                    @include('beyond.coth._drinks', ['drinkGroups' => $drinkGroups])
 
                     <div>
                         <h3 class="font-semibold text-base m-0">Choose payment amount</h3>

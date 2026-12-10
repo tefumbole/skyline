@@ -61,11 +61,11 @@
                 <input type="hidden" name="pay_with" id="pay-with" value="momo">
                 <div class="pay-choice" id="method-choice">
                     <button type="button" class="is-on" id="method-momo">MoMo<small>MTN or Orange</small></button>
-                    <button type="button" id="method-visa" @if(empty($visa)) disabled @endif>Visa<small>@if(empty($visa))Not available @else Card or Apple Pay @endif</small></button>
+                    <button type="button" id="method-visa" @if(empty($visa)) disabled @endif>Card<small>@if(empty($visa))Not available @else Visa, Mastercard, Apple Pay @endif</small></button>
                 </div>
                 <input type="hidden" name="stripe_payment_intent" id="pay-intent" value="">
                 <div id="pay-apple" data-visa-apple hidden style="margin:0 0 12px;">
-                    <label>Apple Pay</label>
+                    <label data-visa-wallet-label>Apple Pay</label>
                     <div data-visa-apple-button></div>
                     <p class="pay-hint">Or continue with the card.</p>
                 </div>
@@ -127,7 +127,7 @@ window.ChillVisa.key = @json(app(\App\Services\StripeCheckoutService::class)->pu
 window.ChillVisa.url = @json(route('restaurant.pay.visa', [$sale->id, \App\Support\SalePayQr::token($sale)]));
 window.ChillVisa.country = @json(app(\App\Services\StripeCheckoutService::class)->applePayReady()['country']);
 </script>
-<script src="{{ asset('public/js/visa-pay.js') }}?v=3"></script>
+<script src="{{ asset('public/js/visa-pay.js') }}?v=4"></script>
 <script>
 (function () {
     var due = {{ (int) round((float) $due) }};

@@ -149,7 +149,7 @@
                     <span aria-hidden="true">📅</span>
                     <p>Selected: <strong id="coth-selected-label">Tap the days you want</strong></p>
                 </div>
-                <a id="coth-explore" class="coth-go" href="{{ route('coth.tables', ['date' => $first]) }}" aria-disabled="true">Choose tables &nbsp;&gt;</a>
+                <a id="coth-explore" class="coth-go" href="{{ route('coth.tables', ['date' => $first]) }}" aria-disabled="true">Choose the party &nbsp;&gt;</a>
             </div>
         </section>
     </div>

@@ -102,9 +102,12 @@ class CothController extends Controller
             });
         }
 
+        $parties = $section ? [] : $this->partySizes($date, $settings, $pricing);
+
         return view('beyond.coth.tables', [
             'date' => $date,
             'section' => $section,
+            'parties' => $parties,
             'cards' => $cards,
             'tables' => $tables,
             'illustrative' => $illustrative,
@@ -115,6 +118,66 @@ class CothController extends Controller
             'datesQuery' => implode(',', $planDates),
             'nightTitles' => $this->nightTitles(),
         ]);
+    }
+
+    public function party(Request $request, CothCatalog $catalog)
+    {
+        $dates = $this->selectedDates($request, $catalog);
+        $date = (string) $request->query('date');
+        $people = (int) $request->query('people');
+        if (! in_array($date, $dates, true) || $people < 1) {
+            return redirect()->route('coth.index');
+        }
+        $table = $this->openTableForParty($date, $people);
+        if (! $table) {
+            return redirect()->route('coth.tables', ['date' => $date, 'dates' => implode(',', $dates)])
+                ->with('not_permitted', 'No table of '.$people.' is open for this day.');
+        }
+
+        return redirect()->route('coth.assign', [
+            'date' => $date,
+            'dates' => implode(',', $dates),
+            'table' => $table->code,
+        ]);
+    }
+
+    protected function partySizes($date, $settings, CothPricing $pricing)
+    {
+        $openIds = CothSlot::whereDate('event_date', $date)->where('status', 'open')->where('is_enabled', 1)->pluck('coth_table_id');
+        $tables = CothTable::with('section')->whereIn('id', $openIds)->where('is_active', 1)->orderBy('price')->get();
+        $parties = [];
+        foreach ($tables as $table) {
+            if (! $table->section || ! $table->section->is_active) {
+                continue;
+            }
+            $people = (int) $table->capacity;
+            if ($people < 1) {
+                continue;
+            }
+            $from = (int) $pricing->quote($table->price, $date, $settings)['final_price'];
+            if (! isset($parties[$people])) {
+                $parties[$people] = ['people' => $people, 'open' => 0, 'from' => $from];
+            }
+            $parties[$people]['open']++;
+            if ($from < $parties[$people]['from']) {
+                $parties[$people]['from'] = $from;
+            }
+        }
+        ksort($parties);
+
+        return array_values($parties);
+    }
+
+    protected function openTableForParty($date, $people)
+    {
+        $openIds = CothSlot::whereDate('event_date', $date)->where('status', 'open')->where('is_enabled', 1)->pluck('coth_table_id');
+
+        return CothTable::whereIn('id', $openIds)
+            ->where('is_active', 1)
+            ->where('capacity', (int) $people)
+            ->orderBy('price')
+            ->orderBy('code')
+            ->first();
     }
 
     public function assign(Request $request, CothCatalog $catalog)

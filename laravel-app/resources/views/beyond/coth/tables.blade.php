@@ -158,8 +158,8 @@
     $hero = asset('public/images/coth/hero-lounge.jpg').(is_file($heroFile) ? '?v='.filemtime($heroFile) : '');
     $flow = [
         1 => ['Date', 'Completed'],
-        2 => ['Section', $section ? 'Completed' : 'Active'],
-        3 => ['Table', $section ? 'Active' : ''],
+        2 => ['People', $section ? 'Completed' : 'Active'],
+        3 => ['Drinks', ''],
         4 => ['Reserve', ''],
     ];
     $planDates = $planDates ?? [$date];
@@ -183,9 +183,9 @@
                     <p class="text-brand-gold text-sm m-0 mb-1">{{ $nightTitle }}</p>
                 @endif
                 @if ($planCount > 1)
-                    <p class="text-white/60 text-sm m-0">Day {{ $planIndex + 1 }} of {{ $planCount }}. Pick this day's table. Each day can be a different table. You pay once, with {{ ($planCount - 1) * 5 }}% off. Tap × to drop a day that does not have a table yet.</p>
+                    <p class="text-white/60 text-sm m-0">Day {{ $planIndex + 1 }} of {{ $planCount }}. Say how many people are coming. That number is the table. You pay once, with {{ ($planCount - 1) * 5 }}% off.</p>
                 @else
-                    <p class="text-white/60 text-sm m-0">Pick a table for this day. To book more days, go back and select them together.</p>
+                    <p class="text-white/60 text-sm m-0">Say how many people are coming. Four people is a table of four. Eight people is a table of eight. Drinks come next.</p>
                 @endif
                 @if ($planCount > 1)
                     <div class="flex flex-wrap gap-3 mt-4">
@@ -233,33 +233,28 @@
         @if (session('not_permitted'))<div class="mt-4 rounded-xl border border-red-400/40 bg-red-500/10 px-4 py-3 text-sm">{{ session('not_permitted') }}</div>@endif
 
         @if (! $section)
-            <h2 class="coth-exp-h">Choose your experience</h2>
+            <h2 class="coth-exp-h">How many people?</h2>
             <div class="coth-exp-grid">
-                @foreach ($cards as $card)
-                    <article class="coth-exp-card">
-                        <button type="button" class="coth-fold" aria-expanded="true" aria-label="Collapse {{ $card['section']->name }}">
-                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6 14l6-6 6 6" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                        </button>
-                        <a href="{{ route('coth.tables', ['date' => $date, 'dates' => $datesQuery, 'section' => $card['section']->code]) }}" class="coth-exp-photo">
-                            @if (! empty($card['image']))
-                                <img src="{{ $card['image'] }}" alt="{{ $card['section']->name }}">
-                            @endif
-                        </a>
+                @forelse (($parties ?? []) as $party)
+                    <a class="coth-exp-card" href="{{ route('coth.party', ['date' => $date, 'dates' => $datesQuery, 'people' => $party['people']]) }}">
                         <span class="coth-exp-body">
-                            <h3>{{ $card['section']->code === 'yard' ? 'Premium — Garden' : $card['section']->name }}</h3>
-                            @if ($card['from'] !== null)
-                                <span class="coth-exp-from">From {{ number_format($card['from']) }} FCFA</span>
+                            <h3>Table of {{ $party['people'] }}</h3>
+                            <span class="coth-exp-from">{{ $party['people'] }} {{ $party['people'] === 1 ? 'person' : 'people' }}</span>
+                            @if ($party['from'] !== null)
+                                <span class="coth-exp-from">From {{ number_format($party['from']) }} FCFA</span>
                             @endif
-                            <span class="coth-exp-count">{{ $card['open'] }} available</span>
-                            <a class="coth-exp-go" href="{{ route('coth.tables', ['date' => $date, 'dates' => $datesQuery, 'section' => $card['section']->code]) }}">View tables &nbsp;&rarr;</a>
+                            <span class="coth-exp-count">{{ $party['open'] }} open</span>
+                            <span class="coth-exp-go">Choose drinks &nbsp;&rarr;</span>
                         </span>
-                    </article>
-                @endforeach
+                    </a>
+                @empty
+                    <p class="text-white/70">No table is open for this day.</p>
+                @endforelse
             </div>
         @endif
 
         @if ($section)
-            <a href="{{ route('coth.tables', ['date' => $date, 'dates' => $datesQuery]) }}" class="coth-exp-kicker inline-block mt-8">&larr; ALL SECTIONS</a>
+            <a href="{{ route('coth.tables', ['date' => $date, 'dates' => $datesQuery]) }}" class="coth-exp-kicker inline-block mt-8">&larr; HOW MANY PEOPLE</a>
             <div class="flex items-center justify-between mt-3 gap-3">
                 <h2 class="text-xl m-0">{{ $section->code === 'yard' ? 'Premium — Garden' : $section->name }}</h2>
                 <a class="text-sm text-brand-gold underline" href="{{ route('coth.tables', ['date' => $date, 'dates' => $datesQuery, 'section' => $section->code, 'view' => $viewMode === 'list' ? 'layout' : 'list']) }}">

@@ -52,13 +52,13 @@
                 <textarea id="donateNote" name="note" maxlength="180" rows="3" class="w-full border border-slate-300 rounded-lg px-3 py-2 mb-5" placeholder="What this deposit is for">{{ old('note') }}</textarea>
                 <div class="flex gap-2 donate-pay-row">
                     <button class="flex-1 min-w-0 rounded-full bg-brand-blue text-white font-bold py-3 px-2 text-sm" type="submit" name="method" value="momo">Momo/OM</button>
-                    <button class="flex-1 min-w-0 rounded-full border border-brand-blue text-brand-blue font-bold py-3 px-2 text-sm bg-white" type="button" id="donateVisa">VISA</button>
+                    <button class="flex-1 min-w-0 rounded-full border border-brand-blue text-brand-blue font-bold py-3 px-2 text-sm bg-white" type="button" id="donateVisa">Card</button>
                     <button class="flex-1 min-w-0 rounded-full border border-brand-gold text-brand-blue font-bold py-3 px-2 text-sm bg-white" type="submit" name="method" value="crypto">Crypto</button>
                 </div>
                 <div id="donateCard" hidden class="mt-4 rounded-xl border border-slate-200 p-4">
-                    <p class="text-xs font-bold tracking-wide text-slate-500 m-0 mb-3">VISA</p>
+                    <p class="text-xs font-bold tracking-wide text-slate-500 m-0 mb-3">Visa, Mastercard, or Apple Pay</p>
                     <div data-visa-apple hidden class="mb-4">
-                        <p class="text-xs font-bold tracking-wide text-slate-500 m-0 mb-2">APPLE PAY</p>
+                        <p data-visa-wallet-label class="text-xs font-bold tracking-wide text-slate-500 m-0 mb-2">APPLE PAY</p>
                         <div data-visa-apple-button></div>
                         <p class="text-xs text-slate-500 m-0 mt-2">Or enter the card below.</p>
                     </div>
@@ -93,7 +93,7 @@ window.ChillVisa.key = @json($visaKey);
 window.ChillVisa.url = @json(route('payments.deposit.visa'));
 window.ChillVisa.country = @json(app(\App\Services\StripeCheckoutService::class)->applePayReady()['country']);
 </script>
-<script src="{{ asset('public/js/visa-pay.js') }}?v=3"></script>
+<script src="{{ asset('public/js/visa-pay.js') }}?v=4"></script>
 <script>
 (function () {
     var phone = document.getElementById('donatePhone');

@@ -107,10 +107,12 @@
         if (form) form.addEventListener('input', sync);
         document.addEventListener('click', function () { setTimeout(sync, 0); });
         request.canMakePayment().then(function (result) {
-            if (!result || !result.applePay) {
+            if (!result) {
                 slot.hidden = true;
                 return;
             }
+            var title = slot.querySelector('[data-visa-wallet-label]');
+            if (title) title.textContent = result.applePay ? 'APPLE PAY' : 'GOOGLE PAY';
             var button = stripe.elements().create('paymentRequestButton', {
                 paymentRequest: request,
                 style: {paymentRequestButton: {type: 'default', theme: 'dark', height: '44px'}}

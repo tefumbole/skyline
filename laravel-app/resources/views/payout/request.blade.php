@@ -22,8 +22,15 @@
         <div class="pay-card-body">
             <form method="POST" action="{{ route('payout.request.deposit') }}" id="depositRequestForm" style="display:none;margin-bottom:18px">
                 @csrf
+                <input type="hidden" name="method" id="depositRequestMethod" value="momo">
+                <label>How they pay</label>
+                <div style="display:flex;gap:8px;margin:0 0 14px">
+                    <button class="pay-method is-on" type="button" data-request-method="momo">Momo/Orange</button>
+                    <button class="pay-method" type="button" data-request-method="visa">Visa</button>
+                </div>
+                <p class="pay-help" id="depositRequestHint">The phone receives a Mobile Money prompt.</p>
                 <div class="form-group" style="max-width:420px">
-                    <label>MTN or Orange number</label>
+                    <label id="depositRequestPhoneLabel">MTN or Orange number</label>
                     <input type="tel" name="phone" id="depositRequestPhone" class="form-control" placeholder="6xxxxxxxx" autocomplete="off" required>
                     <div id="depositRequestName" class="pay-help" style="margin-top:6px"></div>
                 </div>
@@ -451,6 +458,23 @@
             if (depositForm.style.display !== 'none') {
                 document.getElementById('depositRequestPhone').focus();
             }
+        });
+        var methodInput = document.getElementById('depositRequestMethod');
+        var methodHint = document.getElementById('depositRequestHint');
+        var methodLabel = document.getElementById('depositRequestPhoneLabel');
+        depositForm.querySelectorAll('[data-request-method]').forEach(function (button) {
+            button.addEventListener('click', function () {
+                var value = button.getAttribute('data-request-method');
+                methodInput.value = value;
+                depositForm.querySelectorAll('[data-request-method]').forEach(function (item) {
+                    item.classList.toggle('is-on', item === button);
+                });
+                var visa = value === 'visa';
+                methodHint.textContent = visa
+                    ? 'The client receives a Visa link on WhatsApp and pays on the secure card page.'
+                    : 'The phone receives a Mobile Money prompt.';
+                methodLabel.textContent = visa ? 'WhatsApp number' : 'MTN or Orange number';
+            });
         });
     }
     if (payoutOpen && payoutBox) {

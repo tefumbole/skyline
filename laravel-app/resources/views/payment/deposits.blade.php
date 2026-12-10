@@ -165,6 +165,8 @@
                         <button class="pay-method" type="button" data-method="3">Momo/Orange</button>
                         <button class="pay-method" type="button" data-method="4">VISA</button>
                     </div>
+                    <input type="hidden" name="stripe_payment_intent" value="">
+                    @include('payment.partials.visa_box')
                     <p class="pay-help" id="depositHint">Cash is saved now. Choose a client if they should get a WhatsApp or SMS.</p>
                     <div class="form-group" style="max-width:460px">
                         <label>Note</label>
@@ -209,12 +211,12 @@
     var labels = {
         '1': 'Save Deposit',
         '3': 'Query the phone for approval',
-        '4': 'Send card link'
+        '4': 'Pay with Visa'
     };
     var hints = {
         '1': 'Cash is saved now. Choose a client if they should get a WhatsApp or SMS.',
         '3': 'This stays on the screen until the client approves the prompt on their phone.',
-        '4': 'The client receives a link on WhatsApp, or by SMS, and enters the card details there.'
+        '4': 'The card is charged before this deposit is recorded.'
     };
     var clientGuard = {block_amount: 0, warning: ''};
     function showMethod(value) {
@@ -224,11 +226,28 @@
         });
         hint.textContent = hints[value] || hints['1'];
         if (submit) submit.textContent = labels[value] || labels['1'];
+        var visaBox = form.querySelector('[data-visa-box]');
+        if (visaBox) visaBox.hidden = value !== '4';
     }
     form.querySelectorAll('.pay-method').forEach(function (button) {
         button.addEventListener('click', function () { showMethod(button.getAttribute('data-method')); });
     });
     showMethod(methodInput.value || '1');
+    form.addEventListener('submit', function (event) {
+        if (methodInput.value !== '4') return;
+        var intent = form.querySelector('[name="stripe_payment_intent"]');
+        if (intent && intent.value) return;
+        event.preventDefault();
+        var amount = parseInt(form.querySelector('[name="amount"]').value, 10);
+        if (!window.ChillVisa) return;
+        window.ChillVisa.charge(form, amount).then(function (intentId) {
+            if (intent) intent.value = intentId;
+            form.submit();
+        }).catch(function (error) {
+            var box = form.querySelector('[data-visa-error]');
+            if (box) box.textContent = (error && error.message) ? error.message : 'The card was not charged.';
+        });
+    });
 
     var search = document.getElementById('depositSearch');
     var hits = document.getElementById('depositHits');

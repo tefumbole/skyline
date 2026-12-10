@@ -45,9 +45,59 @@ class PaymentNotice
                 $left = (float) (isset($customer->deposit) ? $customer->deposit : 0) - (float) (isset($customer->expense) ? $customer->expense : 0);
                 $body .= 'Deposit balance left: *'.number_format(max(0, $left), 0, '.', ' ')." XAF*.\n";
             }
+            if (self::cardOrMomo($method) && self::sendInvoice($customer, $document)) {
+                return;
+            }
             app(NotificationRouter::class)->sendWhatsAppText($phone, $body);
         } catch (\Throwable $e) {
             \Log::warning('Payment WhatsApp failed: '.$e->getMessage());
+        }
+    }
+
+    protected static function cardOrMomo($method)
+    {
+        $method = strtolower((string) $method);
+
+        return strpos($method, 'visa') !== false || strpos($method, 'momo') !== false || strpos($method, 'orange') !== false;
+    }
+
+    protected static function sendInvoice($customer, $document)
+    {
+        $saleId = isset($document->id) ? (int) $document->id : 0;
+        if ($saleId < 1 || ! isset($document->reference_no)) {
+            return false;
+        }
+        $paid = (int) round((float) (isset($document->paid_amount) ? $document->paid_amount : 0));
+        $key = 'sale-invoice:'.$saleId.':'.$paid;
+        if (\Cache::has($key)) {
+            return true;
+        }
+        try {
+            $binary = app(\App\Http\Controllers\SaleController::class)->buildSaleInvoicePdfBinary($saleId);
+            if (! is_string($binary) || $binary === '') {
+                return false;
+            }
+            $safe = preg_replace('/[^A-Za-z0-9._-]/', '-', (string) $document->reference_no);
+            if ($safe === '' || $safe === null) {
+                $safe = 'sale-'.$saleId;
+            }
+            $dir = public_path('sale-invoices');
+            if (! is_dir($dir)) {
+                @mkdir($dir, 0755, true);
+            }
+            $path = $dir.'/'.$safe.'.pdf';
+            file_put_contents($path, $binary);
+            $caption = WhatsAppMessage::statusBlock('📄', 'Invoice');
+            $caption .= 'Your payment was received.';
+            $caption .= WhatsAppMessage::footer();
+            app(\App\Http\Controllers\SaleController::class)->wpPDFMessage($path, $customer, $safe.'.pdf', null, $caption);
+            \Cache::put($key, 1, now()->addMinutes(10));
+
+            return true;
+        } catch (\Throwable $e) {
+            \Log::warning('Sale invoice was not sent: '.$e->getMessage());
+
+            return false;
         }
     }
 }

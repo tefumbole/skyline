@@ -585,6 +585,10 @@ class PaymentController extends Controller
         $payment->paying_method = $method ?: 'Cash';
         $payment->payment_note = $note ?: 'Combined client bill';
         $payment->save();
+        $methodName = (string) ($method ?: 'Cash');
+        if (stripos($methodName, 'visa') !== false || stripos($methodName, 'momo') !== false) {
+            \App\Support\PaymentNotice::send($sale->customer ?: \App\Customer::find($sale->customer_id), $sale, $methodName, $amount);
+        }
     }
 
     protected function askClientMomo($customer, array $slices, $amount, Request $request)
@@ -1220,6 +1224,22 @@ class PaymentController extends Controller
             }
 
             return redirect()->route('deposit.index', ['new' => 1, 'wait' => $deposit->id]);
+        }
+
+        if (trim((string) $request->input('stripe_payment_intent')) !== '') {
+            $visa = \App\Support\VisaPay::settled($request->input('stripe_payment_intent'), $amount);
+            if ($visa !== true) {
+                $deposit->delete();
+
+                return $this->depositProblem($request, $visa);
+            }
+            $deposit->note = trim((string) $deposit->note.' Visa '.$request->input('stripe_payment_intent'));
+            $deposit->campay_reference = (string) $request->input('stripe_payment_intent');
+            $deposit->save();
+            app(AccountDepositService::class)->creditPending($deposit);
+            $this->tellClient($phone, 'Skyline Hotel received your Visa deposit of '.$this->money($amount).' XAF.');
+
+            return redirect()->route('deposit.index')->with('message', 'Visa deposit of '.$this->money($amount).' XAF saved to '.$account->name.'.');
         }
 
         $back = route('deposit.index');

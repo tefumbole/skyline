@@ -348,15 +348,30 @@ class PayoutController extends Controller
     public function requestDeposit(Request $request)
     {
         $this->guard();
+        $method = $request->input('method') === 'visa' ? 'visa' : 'momo';
         $service = app(CampayPayoutService::class);
         $phone = $service->momoNumber($request->input('phone'));
-        if (! $phone) {
-            return back()->withInput()->with('not_permitted', 'Enter an MTN or Orange Cameroon number.');
+        if (! $phone && $method === 'visa') {
+            $digits = preg_replace('/\D/', '', (string) $request->input('phone'));
+            $phone = strlen($digits) >= 9 ? $digits : '';
         }
-        $hit = app(MobileMoneyHolderService::class)->lookup($phone, true);
+        if (! $phone) {
+            return back()->withInput()->with('not_permitted', $method === 'visa'
+                ? 'Enter the WhatsApp number that should receive the Visa link.'
+                : 'Enter an MTN or Orange Cameroon number.');
+        }
+        $hit = null;
+        try {
+            $hit = app(MobileMoneyHolderService::class)->lookup($phone, true);
+        } catch (\Throwable $e) {
+            $hit = null;
+        }
         $name = ($hit && ! empty($hit['name'])) ? $hit['name'] : '';
-        if ($name === '') {
+        if ($name === '' && $method !== 'visa') {
             return back()->withInput()->with('not_permitted', 'Campay has no MTN or Orange name for that number.');
+        }
+        if ($name === '') {
+            $name = 'Visa';
         }
         $amount = (int) $request->input('amount');
         if ($amount < 100 || $amount > 1000000) {
@@ -372,9 +387,35 @@ class PayoutController extends Controller
         $donation->phone = $phone;
         $donation->amount = $amount;
         $donation->note = $note !== '' ? substr($note, 0, 191) : 'Deposit request';
-        $donation->method = 'momo';
+        $donation->method = $method;
         $donation->status = 'pending';
         $donation->save();
+        if ($method === 'visa') {
+            $return = route('payments.deposit.status', ['token' => $donation->token]);
+            $card = app(\App\Services\StripeCheckoutService::class)->checkout(
+                'Deposit',
+                $amount,
+                $return.'?session_id={CHECKOUT_SESSION_ID}',
+                route('payments.deposit'),
+                ['donation' => (string) $donation->id]
+            );
+            if (empty($card['ok'])) {
+                $donation->status = 'failed';
+                $donation->error = isset($card['error']) ? substr((string) $card['error'], 0, 250) : 'VISA could not be opened.';
+                $donation->save();
+
+                return back()->with('not_permitted', $donation->error);
+            }
+            $donation->campay_reference = (string) $card['id'];
+            $donation->payment_link = (string) $card['url'];
+            $donation->save();
+            $caption = \App\Support\WhatsAppMessage::statusBlock('💳', 'Visa Payment');
+            $caption .= 'Pay *'.number_format($amount, 0, '.', ' ')." XAF* with Visa:\n".$card['url'];
+            $caption .= \App\Support\WhatsAppMessage::footer();
+            \App\Support\MoneyAlerts::whatsapp($phone, $caption);
+
+            return redirect()->route('payout.request')->with('message', 'Visa link sent. The wallet updates when the card payment is completed.');
+        }
         $reference = 'don-'.date('YmdHis').'-'.$donation->id;
         $body = $service->collect($phone, $amount, $reference, $note !== '' ? substr($note, 0, 80) : 'Deposit');
         $status = strtoupper((string) (is_array($body) && isset($body['status']) ? $body['status'] : ''));

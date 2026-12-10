@@ -956,6 +956,9 @@ class SaleController extends Controller
 
             $lims_payment_data = Payment::latest()->first();
             $data['payment_id'] = $lims_payment_data->id;
+            if (stripos((string) $paying_method, 'Visa') !== false || stripos((string) $paying_method, 'Momo') !== false) {
+                \App\Support\PaymentNotice::send($lims_customer_data, $lims_sale_data, $paying_method, $lims_payment_data->amount);
+            }
 
             if($paying_method == 'Credit Card'){
                 $lims_pos_setting_data = PosSetting::latest()->first();
@@ -3840,7 +3843,7 @@ class SaleController extends Controller
             }
 
         }
-        if ($paying_method === 'Deposit' || (int) $lims_sale_data->payment_status === 4) {
+        if ($paying_method === 'Deposit' || stripos((string) $paying_method, 'Visa') !== false || stripos((string) $paying_method, 'Momo') !== false || (int) $lims_sale_data->payment_status === 4) {
             \App\Support\PaymentNotice::send($lims_customer_data, $lims_sale_data, $paying_method, $lims_payment_data->amount);
         }
         if ($tableReturn !== '' && preg_match('#^/tables(?:/[0-9]+)?$#', $tableReturn)) {

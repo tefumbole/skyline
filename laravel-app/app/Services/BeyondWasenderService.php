@@ -244,6 +244,7 @@ class BeyondWasenderService
             if ($stampReference) {
                 $message = \App\Support\LetterReference::applyToMessage((string) $message, 'whatsapp');
             }
+            $message = \App\Support\NoticeLocale::translateOutbound($phone, $message);
             $posted = $this->postSendMessage(['to' => $to, 'text' => $message], 30);
             $decoded = $posted['decoded'];
             $http = (int) ($posted['http'] ?? 0);

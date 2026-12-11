@@ -3,10 +3,10 @@
 @section('body_class', empty($section) ? 'bg-[#140E0A] coth-exp-fit' : 'bg-[#140E0A]')
 @push('head')
 <style>
-    body.coth-exp-fit { height: 100dvh; max-height: 100dvh; overflow: hidden; }
-    body.coth-exp-fit main { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+    body.coth-exp-fit { height: auto; min-height: 100dvh; max-height: none; overflow: auto; }
+    body.coth-exp-fit main { flex: 1 1 auto; min-height: 0; display: block; overflow: visible; }
     .coth-wrap { background: #140E0A; color: #F6EFE4; }
-    .coth-wrap.is-fit { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; overflow: hidden; padding-bottom: 10px; }
+    .coth-wrap.is-fit { min-height: 0; display: block; overflow: visible; padding-bottom: 28px; }
     .coth-exp-hero { position: relative; height: 280px; overflow: hidden; flex: 0 0 auto; }
     .coth-wrap.is-fit .coth-exp-hero { height: 16vh; min-height: 88px; max-height: 150px; }
     .coth-exp-hero img { width: 100%; height: 100%; object-fit: cover; object-position: center 62%; display: block; }
@@ -37,9 +37,9 @@
     .coth-wrap.is-fit .coth-exp-h { margin: 6px 0 8px; font-size: clamp(26px, 2.6vw, 34px); }
     .coth-seat-form { display: flex; flex-direction: column; gap: 12px; min-height: 0; flex: 1 1 auto; }
     .coth-room {
-        flex: 1 1 auto; min-height: 180px; border: 1px solid rgba(198,161,91,.45); border-radius: 18px;
-        background: radial-gradient(420px 180px at 50% 45%, rgba(198,161,91,.16), rgba(28,20,16,0) 70%), #1C1410;
-        display: flex; align-items: center; justify-content: center; padding: 12px; overflow: auto;
+        min-height: 720px; border: 1px solid rgba(198,161,91,.45); border-radius: 18px;
+        background: radial-gradient(520px 280px at 50% 48%, rgba(198,161,91,.2), rgba(28,20,16,0) 72%), #1C1410;
+        display: flex; align-items: center; justify-content: center; padding: 36px 20px 48px; overflow: auto;
     }
     .coth-sets { display: flex; align-items: center; justify-content: center; gap: 18px; width: 100%; flex-wrap: wrap; }
     .coth-set { display: grid; grid-template-columns: 42px minmax(110px, 200px) 42px; grid-template-rows: auto auto auto; justify-items: center; align-items: center; gap: 6px; }
@@ -82,10 +82,13 @@
     .pos-west { grid-area: west; }
     .pos-east { grid-area: east; }
     .lounge-piece { position: relative; margin: 0; line-height: 0; }
-    .lounge-piece img, .lounge-table { display: block; width: 100%; height: auto; }
-    .lounge-piece.is-couch { width: 118px; }
-    .lounge-piece.is-chair { width: 64px; }
-    .lounge-table { grid-area: table; width: 108px; margin: 0; }
+    .lounge-piece img, .lounge-table {
+        display: block; width: 100%; height: auto;
+        filter: drop-shadow(0 18px 14px rgba(0,0,0,.55));
+    }
+    .lounge-piece.is-couch { width: 230px; }
+    .lounge-piece.is-chair { width: 128px; }
+    .lounge-table { grid-area: table; width: 188px; margin: 0; }
     .lounge { column-gap: 6px; row-gap: 2px; }
     .lounge-nums {
         position: absolute; left: 0; right: 0; bottom: 22%;
@@ -105,15 +108,16 @@
         background: linear-gradient(90deg, #8d6a34, #F0D078, #8d6a34);
         box-shadow: 0 0 12px rgba(240,208,120,.5);
     }
-    .coth-sets.is-pair .lounge-piece.is-couch { width: 84px; }
-    .coth-sets.is-pair .lounge-piece.is-chair { width: 46px; }
-    .coth-sets.is-pair .lounge-table { width: 76px; }
+    .coth-sets.is-pair .lounge-piece.is-couch { width: 150px; }
+    .coth-sets.is-pair .lounge-piece.is-chair { width: 84px; }
+    .coth-sets.is-pair .lounge-table { width: 120px; }
     .coth-sets.is-pair .lounge-nums b { width: 16px; height: 16px; font-size: 10px; }
     .coth-sets.is-pair .lounge-join { width: 22px; }
     @media (max-width: 640px) {
-        .lounge-piece.is-couch { width: 92px; }
-        .lounge-piece.is-chair { width: 50px; }
-        .lounge-table { width: 84px; }
+        .lounge-piece.is-couch { width: 160px; }
+        .lounge-piece.is-chair { width: 96px; }
+        .lounge-table { width: 140px; }
+        .coth-room { min-height: 560px; }
     }
     .coth-exp-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
     .coth-wrap.is-fit .coth-exp-grid { flex: 1 1 auto; min-height: 0; gap: 12px; }
@@ -335,7 +339,7 @@
                 <input type="hidden" name="dates" value="{{ $datesQuery }}">
                 <input type="hidden" name="goto" id="coth-goto" value="">
                 <div class="coth-room" id="coth-room" aria-live="polite">
-                    <div class="coth-sets" id="coth-sets" data-table="{{ $loungeFile('table-up.jpg') }}" data-sofa-west="{{ $loungeFile('sofa-left.jpg') }}" data-sofa-east="{{ $loungeFile('sofa-right.jpg') }}" data-chair-north="{{ $loungeFile('chair-front.jpg') }}" data-chair-south="{{ $loungeFile('chair-back.jpg') }}"></div>
+                    <div class="coth-sets" id="coth-sets" data-table="{{ $loungeFile('gen-table.png') }}" data-sofa-west="{{ $loungeFile('gen-sofa-west.png') }}" data-sofa-east="{{ $loungeFile('gen-sofa-east.png') }}" data-chair-north="{{ $loungeFile('gen-chair-north.png') }}" data-chair-south="{{ $loungeFile('gen-chair-south.png') }}"></div>
                 </div>
                 <p class="coth-seat-note" id="coth-seat-note">The table is empty. Say how many people are coming this day.</p>
                 <div class="coth-seat-bar">

@@ -82,24 +82,18 @@
     .pos-west { grid-area: west; }
     .pos-east { grid-area: east; }
     .lounge-piece { position: relative; margin: 0; line-height: 0; }
-    .lounge-piece img, .lounge-table {
-        display: block; width: 100%; height: auto;
-        -webkit-mask-image: radial-gradient(ellipse 98% 94% at 50% 50%, #000 76%, transparent 100%);
-        mask-image: radial-gradient(ellipse 98% 94% at 50% 50%, #000 76%, transparent 100%);
-    }
-    .lounge-piece.is-couch { width: 148px; }
+    .lounge-piece img, .lounge-table { display: block; width: 100%; height: auto; }
+    .lounge-piece.is-couch { width: 118px; }
     .lounge-piece.is-chair { width: 64px; }
-    .lounge-table { grid-area: table; width: 196px; margin: 0; }
-    .lounge { column-gap: 14px; }
-    .face-south img { transform: scaleY(-1); }
-    .face-west img { transform: rotate(-90deg); }
-    .face-east img { transform: rotate(90deg); }
+    .lounge-table { grid-area: table; width: 108px; margin: 0; }
+    .lounge { column-gap: 6px; row-gap: 2px; }
     .lounge-nums {
-        position: absolute; left: 0; right: 0; bottom: 16%;
-        display: flex; justify-content: center; gap: 14px; pointer-events: none;
+        position: absolute; left: 0; right: 0; bottom: 22%;
+        display: flex; justify-content: center; gap: 10px; pointer-events: none;
     }
-    .face-south .lounge-nums { top: 20%; bottom: auto; }
-    .face-west .lounge-nums, .face-east .lounge-nums { top: 50%; bottom: auto; transform: translateY(-50%); }
+    .face-west .lounge-nums { left: 28%; right: 8%; bottom: 30%; }
+    .face-east .lounge-nums { left: 8%; right: 28%; bottom: 30%; }
+    .face-south .lounge-nums { bottom: 42%; }
     .lounge-nums b {
         width: 20px; height: 20px; border-radius: 999px; background: rgba(246,239,228,.94); color: #3a2216;
         display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 800;
@@ -111,15 +105,15 @@
         background: linear-gradient(90deg, #8d6a34, #F0D078, #8d6a34);
         box-shadow: 0 0 12px rgba(240,208,120,.5);
     }
-    .coth-sets.is-pair .lounge-piece.is-couch { width: 104px; }
+    .coth-sets.is-pair .lounge-piece.is-couch { width: 84px; }
     .coth-sets.is-pair .lounge-piece.is-chair { width: 46px; }
-    .coth-sets.is-pair .lounge-table { width: 138px; }
+    .coth-sets.is-pair .lounge-table { width: 76px; }
     .coth-sets.is-pair .lounge-nums b { width: 16px; height: 16px; font-size: 10px; }
     .coth-sets.is-pair .lounge-join { width: 22px; }
     @media (max-width: 640px) {
-        .lounge-piece.is-couch { width: 112px; }
-        .lounge-piece.is-chair { width: 48px; }
-        .lounge-table { width: 150px; }
+        .lounge-piece.is-couch { width: 92px; }
+        .lounge-piece.is-chair { width: 50px; }
+        .lounge-table { width: 84px; }
     }
     .coth-exp-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
     .coth-wrap.is-fit .coth-exp-grid { flex: 1 1 auto; min-height: 0; gap: 12px; }
@@ -341,7 +335,7 @@
                 <input type="hidden" name="dates" value="{{ $datesQuery }}">
                 <input type="hidden" name="goto" id="coth-goto" value="">
                 <div class="coth-room" id="coth-room" aria-live="polite">
-                    <div class="coth-sets" id="coth-sets" data-table="{{ $loungeFile('table.png') }}" data-couch="{{ $loungeFile('couch.jpg') }}" data-chair="{{ $loungeFile('chair.jpg') }}"></div>
+                    <div class="coth-sets" id="coth-sets" data-table="{{ $loungeFile('table-up.jpg') }}" data-sofa-west="{{ $loungeFile('sofa-left.jpg') }}" data-sofa-east="{{ $loungeFile('sofa-right.jpg') }}" data-chair-north="{{ $loungeFile('chair-front.jpg') }}" data-chair-south="{{ $loungeFile('chair-back.jpg') }}"></div>
                 </div>
                 <p class="coth-seat-note" id="coth-seat-note">The table is empty. Say how many people are coming this day.</p>
                 <div class="coth-seat-bar">
@@ -525,15 +519,17 @@ document.querySelectorAll('.coth-fold').forEach(function (btn) {
     }
     function plan(n) {
         if (n === 1) return { north: 'chair' };
-        if (n === 2) return { north: 'couch' };
-        if (n === 3) return { north: 'chair', west: 'couch' };
-        if (n === 4) return { north: 'couch', south: 'couch' };
-        if (n === 5) return { north: 'couch', south: 'couch', west: 'chair' };
-        if (n >= 6) return { north: 'couch', south: 'couch', west: 'chair', east: 'chair' };
+        if (n === 2) return { west: 'couch' };
+        if (n === 3) return { west: 'couch', north: 'chair' };
+        if (n === 4) return { west: 'couch', east: 'couch' };
+        if (n === 5) return { west: 'couch', east: 'couch', north: 'chair' };
+        if (n >= 6) return { west: 'couch', east: 'couch', north: 'chair', south: 'chair' };
         return {};
     }
     function piece(kind, nums, place) {
-        var src = sets.getAttribute(kind === 'couch' ? 'data-couch' : 'data-chair');
+        var src = kind === 'couch'
+            ? sets.getAttribute(place === 'east' ? 'data-sofa-east' : 'data-sofa-west')
+            : sets.getAttribute(place === 'south' ? 'data-chair-south' : 'data-chair-north');
         var marks = '';
         var i;
         for (i = 0; i < nums.length; i++) marks += '<b>' + nums[i] + '</b>';

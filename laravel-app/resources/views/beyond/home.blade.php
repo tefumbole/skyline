@@ -141,48 +141,46 @@
         .hero {
             flex: 1 1 0;
             min-height: 0;
-            position: relative;
-            line-height: 0;
+            display: flex;
+            flex-direction: column;
+            line-height: 1.2;
             background: #07111c;
         }
-        .frame {
-            position: absolute;
-            inset: 0;
-            overflow: hidden;
-            background: #07111c url("{{ url('public/branding/chill-on-the-hill.jpg') }}?v=cover") center center / cover no-repeat;
+        .count-bar {
+            flex: 0 0 auto;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 16px;
+            padding: 10px max(22px, env(safe-area-inset-right)) 10px max(22px, env(safe-area-inset-left));
+            background: #140e0a;
+            border-bottom: 1px solid rgba(197, 160, 89, 0.45);
         }
+        .count-bar p {
+            margin: 0;
+            color: #e8c878;
+            font-family: Georgia, "Times New Roman", serif;
+            font-size: clamp(15px, 1.7vw, 22px);
+        }
+        .count-bar .sky-count b { font-size: clamp(18px, 2vw, 28px); color: #fff; }
+        .count-bar .sky-count small { font-size: 10px; color: #e8c878; }
+        .frame {
+            position: relative;
+            flex: 1 1 auto;
+            min-height: 0;
+            overflow: hidden;
+            background: #07111c;
+        }
+        .frame a { display: block; width: 100%; height: 100%; }
         .poster {
-            position: absolute;
-            inset: 0;
             width: 100%;
             height: 100%;
             max-width: none;
-            object-fit: cover;
+            object-fit: contain;
             object-position: center center;
             display: block;
+            background: #07111c;
         }
-        .when-block {
-            position: absolute;
-            left: 6.5%;
-            top: 48%;
-            max-width: 90%;
-            line-height: 1.2;
-        }
-        .when {
-            margin: 0 0 0.55em;
-            color: #fff;
-            font-size: clamp(12px, 1.6vw, 26px);
-            font-weight: 600;
-            letter-spacing: 0.02em;
-            line-height: 1.25;
-            text-shadow: 0 2px 10px rgba(0, 0, 0, 0.65);
-        }
-        .when-block .sky-count b,
-        .when-block .sky-count small {
-            text-shadow: 0 2px 10px rgba(0, 0, 0, 0.75);
-        }
-        .when-block .sky-count b { font-size: clamp(18px, 2vw, 28px); }
-        .when-block .sky-count small { font-size: 9px; }
         .foot {
             display: flex;
             align-items: center;
@@ -289,9 +287,8 @@
                 padding: 6px 2px;
                 border-top: 1px solid rgba(225, 179, 104, 0.28);
             }
-            .when-block { left: 5%; top: 46%; }
-            .poster { object-position: left center; }
-            .when { font-size: clamp(12px, 3.4vw, 16px); }
+            .count-bar { flex-wrap: wrap; gap: 8px 16px; padding-left: max(16px, env(safe-area-inset-left)); padding-right: max(16px, env(safe-area-inset-right)); }
+            .count-bar p { font-size: 15px; }
         }
         @media (max-width: 420px) {
             .event { font-size: 11px; letter-spacing: 0.06em; }
@@ -312,17 +309,19 @@
     @include('beyond.partials.site-header')
 
     <main class="hero">
-        <div class="frame">
-            <img class="poster" src="{{ url('public/branding/chill-on-the-hill.jpg') }}?v=cover" width="1024" height="576" alt="Chill on the Hill at Skyline Hotel Bamenda">
-            <div class="when-block">
-                <p class="when">24th Dec, 2026 - 02 Jan, 2027</p>
-                <div class="sky-count" data-sky-count="2026-12-24T00:00:00+01:00" aria-live="polite" aria-label="Countdown to 24 December 2026">
-                    <span><b data-unit="d">00</b><small>Days</small></span>
-                    <span><b data-unit="h">00</b><small>Hrs</small></span>
-                    <span><b data-unit="m">00</b><small>Min</small></span>
-                    <span><b data-unit="s">00</b><small>Sec</small></span>
-                </div>
+        <div class="count-bar" data-sky-count="2026-12-24T17:00:00+01:00" aria-live="polite" aria-label="Countdown to 24 December 2026 at 5:00 pm">
+            <p>24 December 2026 · 5:00 pm</p>
+            <div class="sky-count">
+                <span><b data-unit="d">00</b><small>Days</small></span>
+                <span><b data-unit="h">00</b><small>Hrs</small></span>
+                <span><b data-unit="m">00</b><small>Min</small></span>
+                <span><b data-unit="s">00</b><small>Sec</small></span>
             </div>
+        </div>
+        <div class="frame">
+            <a href="{{ route('coth.index') }}" aria-label="Reserve Chill on the Hill">
+                <img class="poster" src="{{ url('public/branding/chill-on-the-hill.jpg') }}?v=flyer" width="1024" height="682" alt="Chill on the Hill, 24 December 2026 to 2 January 2027. Scan to reserve.">
+            </a>
         </div>
     </main>
 
@@ -332,22 +331,23 @@
     (function () {
         var box = document.querySelector('[data-sky-count]');
         if (!box) return;
+        var units = box.querySelector('.sky-count') || box;
         var target = new Date(box.getAttribute('data-sky-count')).getTime();
         function pad(n) { return (n < 10 ? '0' : '') + n; }
         function tick() {
             var diff = target - Date.now();
             if (diff <= 0) {
-                box.innerHTML = '<span class="sky-count-done">24 December</span>';
+                units.innerHTML = '<span class="sky-count-done">The night has started</span>';
                 return;
             }
             var secs = Math.floor(diff / 1000);
             var days = Math.floor(secs / 86400); secs %= 86400;
             var hours = Math.floor(secs / 3600); secs %= 3600;
             var mins = Math.floor(secs / 60); secs %= 60;
-            box.querySelector('[data-unit="d"]').textContent = String(days);
-            box.querySelector('[data-unit="h"]').textContent = pad(hours);
-            box.querySelector('[data-unit="m"]').textContent = pad(mins);
-            box.querySelector('[data-unit="s"]').textContent = pad(secs);
+            units.querySelector('[data-unit="d"]').textContent = String(days);
+            units.querySelector('[data-unit="h"]').textContent = pad(hours);
+            units.querySelector('[data-unit="m"]').textContent = pad(mins);
+            units.querySelector('[data-unit="s"]').textContent = pad(secs);
             setTimeout(tick, 1000);
         }
         tick();

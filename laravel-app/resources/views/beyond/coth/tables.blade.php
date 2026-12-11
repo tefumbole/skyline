@@ -72,29 +72,37 @@
     .coth-next { padding: 12px 18px; background: #F0D078; color: #1A1008; }
     .coth-next:disabled { opacity: .45; }
     .coth-seat-note { margin: 0; color: rgba(246,239,228,.7); font-size: 14px; }
-    .lounge { display: flex; flex-direction: column; align-items: center; gap: 8px; }
-    .lounge-couch {
-        display: flex; gap: 8px; justify-content: center; align-items: flex-end; min-width: 168px; min-height: 46px;
-        padding: 8px 14px 6px; background: linear-gradient(180deg, #7a4e32 0%, #4a2c1c 70%, #3a2216 100%);
-        border-radius: 26px 26px 14px 14px; box-shadow: inset 0 -7px 0 #c6a15b, 0 8px 14px rgba(0,0,0,.35);
+    .lounge { display: flex; flex-direction: column; align-items: center; }
+    .lounge-side { display: flex; justify-content: center; align-items: flex-end; }
+    .lounge-piece { position: relative; margin: 0; }
+    .lounge-piece img, .lounge-table {
+        display: block; width: 100%; height: auto;
+        -webkit-mask-image: radial-gradient(ellipse 92% 86% at 50% 46%, #000 62%, transparent 100%);
+        mask-image: radial-gradient(ellipse 92% 86% at 50% 46%, #000 62%, transparent 100%);
     }
-    .lounge-couch.is-empty { min-width: 210px; min-height: 42px; }
-    .lounge-seat {
-        width: 34px; height: 26px; border-radius: 10px 10px 5px 5px;
-        background: linear-gradient(180deg, #f6efe4, #d7c4a4); color: #3a2216;
+    .lounge-piece.is-couch { width: 196px; }
+    .lounge-piece.is-chair { width: 78px; }
+    .lounge-table { width: 248px; margin: -16px 0; }
+    .lounge-nums {
+        position: absolute; left: 0; right: 0; bottom: 24%;
+        display: flex; justify-content: center; gap: 18px; pointer-events: none;
+    }
+    .lounge-piece.is-chair .lounge-nums { bottom: 32%; }
+    .lounge-nums b {
+        width: 20px; height: 20px; border-radius: 999px; background: rgba(246,239,228,.94); color: #3a2216;
         display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 800;
-        box-shadow: 0 2px 0 rgba(90,50,24,.35);
+        box-shadow: 0 2px 6px rgba(0,0,0,.4);
     }
-    .lounge-table {
-        width: 210px; height: 48px; border-radius: 4px; position: relative;
-        background:
-            linear-gradient(115deg, rgba(255,255,255,.08), transparent 28%, rgba(0,0,0,.18) 46%, transparent 62%),
-            linear-gradient(160deg, #6a5346, #2b211c 42%, #7a6252 68%, #1a1411);
-        border: 2px solid #c6a15b; box-shadow: 0 7px 0 #8d6a34, 0 12px 16px rgba(0,0,0,.4);
-        display: flex; align-items: center; justify-content: center; gap: 10px;
+    .coth-sets.is-pair .lounge-piece.is-couch { width: 132px; }
+    .coth-sets.is-pair .lounge-piece.is-chair { width: 54px; }
+    .coth-sets.is-pair .lounge-table { width: 170px; margin: -10px 0; }
+    .coth-sets.is-pair .lounge-nums { gap: 10px; }
+    .coth-sets.is-pair .lounge-nums b { width: 16px; height: 16px; font-size: 10px; }
+    @media (max-width: 640px) {
+        .lounge-piece.is-couch { width: 148px; }
+        .lounge-piece.is-chair { width: 58px; }
+        .lounge-table { width: 188px; }
     }
-    .lounge-ice { width: 14px; height: 18px; border-radius: 2px 2px 4px 4px; background: linear-gradient(#f4efe4, #c6a15b); }
-    .lounge-glass { width: 8px; height: 14px; border-radius: 0 0 4px 4px; border: 1px solid rgba(246,239,228,.8); border-top: 0; }
     .coth-exp-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
     .coth-wrap.is-fit .coth-exp-grid { flex: 1 1 auto; min-height: 0; gap: 12px; }
     .coth-exp-card {
@@ -297,6 +305,10 @@
         @if (! $section)
             @php
                 $savedHere = (int) (($planPeople[$date] ?? 0));
+                $loungeFile = function ($name) {
+                    $path = public_path('branding/coth-lounge/'.$name);
+                    return asset('public/branding/coth-lounge/'.$name).(is_file($path) ? '?v='.filemtime($path) : '');
+                };
                 $anotherDay = false;
                 foreach ($planDates as $planDate) {
                     if ($planDate !== $date && empty($planPicks[$planDate])) {
@@ -311,7 +323,7 @@
                 <input type="hidden" name="dates" value="{{ $datesQuery }}">
                 <input type="hidden" name="goto" id="coth-goto" value="">
                 <div class="coth-room" id="coth-room" aria-live="polite">
-                    <div class="coth-sets" id="coth-sets"></div>
+                    <div class="coth-sets" id="coth-sets" data-table="{{ $loungeFile('table.png') }}" data-couch="{{ $loungeFile('couch.jpg') }}" data-chair="{{ $loungeFile('chair.jpg') }}"></div>
                 </div>
                 <p class="coth-seat-note" id="coth-seat-note">The table is empty. Say how many people are coming this day.</p>
                 <div class="coth-seat-bar">
@@ -489,36 +501,50 @@ document.querySelectorAll('.coth-fold').forEach(function (btn) {
     var next = document.getElementById('coth-next');
     var form = document.getElementById('coth-seat-form');
     if (!input || !sets) return;
-    function sides(n) {
-        var map = {1: [0, 0, 1, 0], 2: [1, 0, 1, 0], 3: [1, 1, 1, 0], 4: [1, 1, 1, 1], 5: [2, 1, 2, 0], 6: [2, 1, 2, 1]};
-        return map[n] || [0, 0, 0, 0];
-    }
     function split(n) {
         if (n < 7) return [n];
         var first = Math.ceil(n / 2);
         if (first > 6) first = 6;
         return [first, n - first];
     }
-    function pillows(count, start) {
+    function facing(n) {
+        if (n <= 1) return [n < 1 ? 0 : 1, 0];
+        if (n === 2) return [2, 0];
+        if (n === 3) return [2, 1];
+        if (n === 4) return [2, 2];
+        if (n === 5) return [3, 2];
+        return [3, 3];
+    }
+    function piece(kind, nums) {
+        var src = sets.getAttribute(kind === 'couch' ? 'data-couch' : 'data-chair');
+        var marks = '';
+        var i;
+        for (i = 0; i < nums.length; i++) marks += '<b>' + nums[i] + '</b>';
+        var label = kind === 'couch' ? 'Couch for two' : 'Chair';
+        return '<figure class="lounge-piece is-' + kind + '"><img src="' + src + '" alt="' + label + '"><span class="lounge-nums">' + marks + '</span></figure>';
+    }
+    function side(seats, start) {
+        if (!seats) return '';
+        if (seats === 2) return piece('couch', [start, start + 1]);
         var html = '';
         var i;
-        for (i = 0; i < count; i++) {
-            html += '<span class="lounge-seat"><b>' + (start + i) + '</b></span>';
-        }
+        for (i = 0; i < seats; i++) html += piece('chair', [start + i]);
         return html;
     }
     function table(count, start) {
-        var top = count < 1 ? 0 : Math.ceil(count / 2);
-        var bottom = count - top;
+        var face = facing(count);
+        var top = side(face[0], start);
+        var bottom = side(face[1], start + face[0]);
         return '<div class="lounge">'
-            + '<div class="lounge-couch' + (top ? '' : ' is-empty') + '">' + pillows(top, start) + '</div>'
-            + '<div class="lounge-table" aria-hidden="true"><span class="lounge-ice"></span><span class="lounge-glass"></span><span class="lounge-glass"></span></div>'
-            + (bottom ? '<div class="lounge-couch">' + pillows(bottom, start + top) + '</div>' : '')
+            + (top ? '<div class="lounge-side">' + top + '</div>' : '')
+            + '<img class="lounge-table" src="' + sets.getAttribute('data-table') + '" alt="Marble table">'
+            + (bottom ? '<div class="lounge-side">' + bottom + '</div>' : '')
             + '</div>';
     }
     function draw() {
         var n = parseInt(input.value, 10);
         if (isNaN(n) || n < 1) {
+            sets.classList.remove('is-pair');
             sets.innerHTML = table(0, 1);
             note.textContent = 'The table is empty. Say how many people are coming this day.';
             next.disabled = true;
@@ -528,6 +554,7 @@ document.querySelectorAll('.coth-fold').forEach(function (btn) {
         var groups = split(n);
         var html = '';
         var start = 1;
+        sets.classList.toggle('is-pair', groups.length > 1);
         groups.forEach(function (count) {
             html += table(count, start);
             start += count;

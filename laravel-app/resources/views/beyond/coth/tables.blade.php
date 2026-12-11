@@ -37,9 +37,9 @@
     .coth-wrap.is-fit .coth-exp-h { margin: 6px 0 8px; font-size: clamp(26px, 2.6vw, 34px); }
     .coth-seat-form { display: flex; flex-direction: column; gap: 12px; min-height: 0; flex: 1 1 auto; }
     .coth-room {
-        min-height: 720px; border: 1px solid rgba(198,161,91,.45); border-radius: 18px;
-        background: radial-gradient(520px 280px at 50% 48%, rgba(198,161,91,.2), rgba(28,20,16,0) 72%), #1C1410;
-        display: flex; align-items: center; justify-content: center; padding: 36px 20px 48px; overflow: auto;
+        min-height: 504px; border: 1px solid rgba(198,161,91,.45); border-radius: 18px;
+        background: radial-gradient(360px 196px at 50% 48%, rgba(198,161,91,.2), rgba(28,20,16,0) 72%), #1C1410;
+        display: flex; align-items: center; justify-content: center; padding: 18px 14px 22px; overflow: auto;
     }
     .coth-sets { display: flex; align-items: center; justify-content: center; gap: 18px; width: 100%; flex-wrap: wrap; }
     .coth-set { display: grid; grid-template-columns: 42px minmax(110px, 200px) 42px; grid-template-rows: auto auto auto; justify-items: center; align-items: center; gap: 6px; }
@@ -73,7 +73,7 @@
     .coth-next:disabled { opacity: .45; }
     .coth-seat-note { margin: 0; color: rgba(246,239,228,.7); font-size: 14px; }
     .lounge {
-        display: grid; align-items: center; justify-items: center; column-gap: 2px;
+        display: grid; align-items: center; justify-items: center; column-gap: 0; row-gap: 0;
         grid-template-columns: auto auto auto;
         grid-template-areas: ". north ." "west table east" ". south .";
     }
@@ -84,19 +84,23 @@
     .lounge-piece { position: relative; margin: 0; line-height: 0; }
     .lounge-piece img, .lounge-table {
         display: block; width: 100%; height: auto;
-        filter: drop-shadow(0 18px 14px rgba(0,0,0,.55));
+        filter: drop-shadow(0 10px 8px rgba(0,0,0,.4));
     }
-    .lounge-piece.is-couch { width: 230px; }
-    .lounge-piece.is-chair { width: 128px; }
-    .lounge-table { grid-area: table; width: 188px; margin: 0; }
-    .lounge { column-gap: 6px; row-gap: 2px; }
+    .lounge-piece.is-couch { width: 161px; }
+    .lounge-piece.is-chair { width: 90px; }
+    .lounge-table { grid-area: table; width: 132px; margin: 0; }
+    .pos-west { margin-right: -26px; align-self: center; transform: translateY(-8%); }
+    .pos-east { margin-left: -26px; align-self: center; transform: translateY(-8%); }
+    .pos-north { margin-bottom: -6px; }
+    .pos-south { margin-top: 2px; }
     .lounge-nums {
-        position: absolute; left: 0; right: 0; bottom: 22%;
-        display: flex; justify-content: center; gap: 10px; pointer-events: none;
+        position: absolute; left: 0; right: 0; bottom: 18%;
+        display: flex; justify-content: center; gap: 8px; pointer-events: none;
     }
-    .face-west .lounge-nums { left: 28%; right: 8%; bottom: 30%; }
-    .face-east .lounge-nums { left: 8%; right: 28%; bottom: 30%; }
-    .face-south .lounge-nums { bottom: 42%; }
+    .face-west .lounge-nums { left: 46%; right: 6%; bottom: 24%; }
+    .face-east .lounge-nums { left: 8%; right: 42%; bottom: 24%; }
+    .face-north .lounge-nums { bottom: 16%; }
+    .face-south .lounge-nums { bottom: 40%; }
     .lounge-nums b {
         width: 20px; height: 20px; border-radius: 999px; background: rgba(246,239,228,.94); color: #3a2216;
         display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 800;
@@ -108,16 +112,16 @@
         background: linear-gradient(90deg, #8d6a34, #F0D078, #8d6a34);
         box-shadow: 0 0 12px rgba(240,208,120,.5);
     }
-    .coth-sets.is-pair .lounge-piece.is-couch { width: 150px; }
-    .coth-sets.is-pair .lounge-piece.is-chair { width: 84px; }
-    .coth-sets.is-pair .lounge-table { width: 120px; }
+    .coth-sets.is-pair .lounge-piece.is-couch { width: 105px; }
+    .coth-sets.is-pair .lounge-piece.is-chair { width: 59px; }
+    .coth-sets.is-pair .lounge-table { width: 84px; }
     .coth-sets.is-pair .lounge-nums b { width: 16px; height: 16px; font-size: 10px; }
     .coth-sets.is-pair .lounge-join { width: 22px; }
     @media (max-width: 640px) {
-        .lounge-piece.is-couch { width: 160px; }
-        .lounge-piece.is-chair { width: 96px; }
-        .lounge-table { width: 140px; }
-        .coth-room { min-height: 560px; }
+        .lounge-piece.is-couch { width: 112px; }
+        .lounge-piece.is-chair { width: 67px; }
+        .lounge-table { width: 98px; }
+        .coth-room { min-height: 392px; }
     }
     .coth-exp-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
     .coth-wrap.is-fit .coth-exp-grid { flex: 1 1 auto; min-height: 0; gap: 12px; }

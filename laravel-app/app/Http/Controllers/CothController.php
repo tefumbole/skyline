@@ -54,7 +54,9 @@ class CothController extends Controller
             $date = $planDates[0];
         }
         $stored = $request->session()->get('coth.plan', []);
-        $planPicks = (isset($stored['dates']) && $stored['dates'] === $planDates && isset($stored['tables'])) ? $stored['tables'] : [];
+        $planSame = isset($stored['dates']) && $stored['dates'] === $planDates;
+        $planPicks = ($planSame && isset($stored['tables'])) ? $stored['tables'] : [];
+        $planPeople = ($planSame && isset($stored['people'])) ? $stored['people'] : [];
         $settings = $reservations->settings();
         $section = $request->query('section') ? CothSection::where('code', $request->query('section'))->where('is_active', 1)->first() : null;
         $sections = CothSection::where('is_active', 1)->orderBy('sort')->get();
@@ -115,6 +117,7 @@ class CothController extends Controller
             'nightTitle' => $this->nightTitles()[$date] ?? '',
             'planDates' => $planDates,
             'planPicks' => $planPicks,
+            'planPeople' => $planPeople,
             'datesQuery' => implode(',', $planDates),
             'nightTitles' => $this->nightTitles(),
         ]);
@@ -125,20 +128,97 @@ class CothController extends Controller
         $dates = $this->selectedDates($request, $catalog);
         $date = (string) $request->query('date');
         $people = (int) $request->query('people');
-        if (! in_array($date, $dates, true) || $people < 1) {
-            return redirect()->route('coth.index');
+        $back = ['date' => $date, 'dates' => implode(',', $dates)];
+        if (! in_array($date, $dates, true) || $people < 1 || $people > 12) {
+            return redirect()->route('coth.tables', $back)
+                ->with('not_permitted', 'Choose from 1 to 12 people for this day.');
         }
-        $table = $this->openTableForParty($date, $people);
-        if (! $table) {
-            return redirect()->route('coth.tables', ['date' => $date, 'dates' => implode(',', $dates)])
-                ->with('not_permitted', 'No table of '.$people.' is open for this day.');
+        $tables = $this->tablesForParty($date, $people);
+        if (! count($tables)) {
+            return redirect()->route('coth.tables', $back)
+                ->with('not_permitted', 'No open table can seat '.$people.' on this day.');
+        }
+        $stored = $request->session()->get('coth.plan', []);
+        $same = isset($stored['dates']) && $stored['dates'] === $dates;
+        $previous = ($same && isset($stored['tables'])) ? $stored['tables'] : [];
+        $extraPrev = ($same && isset($stored['extra'])) ? $stored['extra'] : [];
+        $peoplePrev = ($same && isset($stored['people'])) ? $stored['people'] : [];
+        $picks = [];
+        $extra = [];
+        $head = [];
+        foreach ($dates as $day) {
+            if ($day === $date) {
+                $picks[$day] = $tables[0]->code;
+                if (isset($tables[1])) {
+                    $extra[$day] = $tables[1]->code;
+                }
+                $head[$day] = $people;
+            } else {
+                if (! empty($previous[$day])) {
+                    $picks[$day] = $previous[$day];
+                }
+                if (! empty($extraPrev[$day])) {
+                    $extra[$day] = $extraPrev[$day];
+                }
+                if (! empty($peoplePrev[$day])) {
+                    $head[$day] = (int) $peoplePrev[$day];
+                }
+            }
+        }
+        $request->session()->put('coth.plan', [
+            'dates' => $dates,
+            'tables' => $picks,
+            'extra' => $extra,
+            'people' => $head,
+        ]);
+        foreach ($dates as $day) {
+            if (empty($picks[$day])) {
+                return redirect()->route('coth.tables', ['date' => $day, 'dates' => implode(',', $dates)]);
+            }
         }
 
-        return redirect()->route('coth.assign', [
-            'date' => $date,
-            'dates' => implode(',', $dates),
-            'table' => $table->code,
-        ]);
+        return redirect()->route('coth.book', ['plan' => 1]);
+    }
+
+    protected function seatSplit($people)
+    {
+        $people = (int) $people;
+        if ($people < 7) {
+            return [$people];
+        }
+        $first = (int) ceil($people / 2);
+        if ($first > 6) {
+            $first = 6;
+        }
+
+        return [$first, $people - $first];
+    }
+
+    protected function tablesForParty($date, $people)
+    {
+        $openIds = CothSlot::whereDate('event_date', $date)->where('status', 'open')->where('is_enabled', 1)->pluck('coth_table_id');
+        $pool = CothTable::whereIn('id', $openIds)->where('is_active', 1)->orderBy('capacity')->orderBy('price')->orderBy('code')->get();
+        $used = [];
+        $chosen = [];
+        foreach ($this->seatSplit($people) as $seats) {
+            $found = null;
+            foreach ($pool as $table) {
+                if (isset($used[$table->id])) {
+                    continue;
+                }
+                if ((int) $table->capacity >= (int) $seats) {
+                    $found = $table;
+                    break;
+                }
+            }
+            if (! $found) {
+                return [];
+            }
+            $used[$found->id] = true;
+            $chosen[] = $found;
+        }
+
+        return $chosen;
     }
 
     protected function partySizes($date, $settings, CothPricing $pricing)
@@ -194,16 +274,34 @@ class CothController extends Controller
                 ->with('not_permitted', 'That table is no longer available for this date.');
         }
         $stored = $request->session()->get('coth.plan', []);
-        $previous = (isset($stored['dates']) && $stored['dates'] === $dates && isset($stored['tables'])) ? $stored['tables'] : [];
+        $same = isset($stored['dates']) && $stored['dates'] === $dates;
+        $previous = ($same && isset($stored['tables'])) ? $stored['tables'] : [];
+        $extraPrev = ($same && isset($stored['extra'])) ? $stored['extra'] : [];
+        $peoplePrev = ($same && isset($stored['people'])) ? $stored['people'] : [];
         $picks = [];
+        $extra = [];
+        $head = [];
         foreach ($dates as $day) {
             if ($day === $date) {
                 $picks[$day] = $table->code;
-            } elseif (! empty($previous[$day])) {
-                $picks[$day] = $previous[$day];
+            } else {
+                if (! empty($previous[$day])) {
+                    $picks[$day] = $previous[$day];
+                }
+                if (! empty($extraPrev[$day])) {
+                    $extra[$day] = $extraPrev[$day];
+                }
+                if (! empty($peoplePrev[$day])) {
+                    $head[$day] = (int) $peoplePrev[$day];
+                }
             }
         }
-        $request->session()->put('coth.plan', ['dates' => $dates, 'tables' => $picks]);
+        $request->session()->put('coth.plan', [
+            'dates' => $dates,
+            'tables' => $picks,
+            'extra' => $extra,
+            'people' => $head,
+        ]);
         foreach ($dates as $day) {
             if (empty($picks[$day])) {
                 return redirect()->route('coth.tables', ['date' => $day, 'dates' => implode(',', $dates)]);
@@ -223,7 +321,10 @@ class CothController extends Controller
         $stored = $request->session()->get('coth.plan', []);
         $storedDates = (isset($stored['dates']) && is_array($stored['dates'])) ? array_values($stored['dates']) : [];
         sort($storedDates);
-        $picks = (isset($stored['tables']) && is_array($stored['tables']) && $storedDates === $dates) ? $stored['tables'] : [];
+        $planSame = isset($stored['tables']) && is_array($stored['tables']) && $storedDates === $dates;
+        $picks = $planSame ? $stored['tables'] : [];
+        $extraPrev = ($planSame && isset($stored['extra'])) ? $stored['extra'] : [];
+        $peoplePrev = ($planSame && isset($stored['people'])) ? $stored['people'] : [];
         if (! empty($picks[$drop])) {
             return redirect()->route('coth.tables', [
                 'date' => $request->query('date') && in_array($request->query('date'), $dates, true) ? $request->query('date') : $drop,
@@ -243,12 +344,25 @@ class CothController extends Controller
             return redirect()->route('coth.index');
         }
         $kept = [];
+        $keptExtra = [];
+        $keptPeople = [];
         foreach ($remaining as $day) {
             if (! empty($picks[$day])) {
                 $kept[$day] = $picks[$day];
             }
+            if (! empty($extraPrev[$day])) {
+                $keptExtra[$day] = $extraPrev[$day];
+            }
+            if (! empty($peoplePrev[$day])) {
+                $keptPeople[$day] = (int) $peoplePrev[$day];
+            }
         }
-        $request->session()->put('coth.plan', ['dates' => $remaining, 'tables' => $kept]);
+        $request->session()->put('coth.plan', [
+            'dates' => $remaining,
+            'tables' => $kept,
+            'extra' => $keptExtra,
+            'people' => $keptPeople,
+        ]);
         $nextOpen = null;
         foreach ($remaining as $day) {
             if (empty($kept[$day])) {
@@ -319,6 +433,8 @@ class CothController extends Controller
         $stored = $request->session()->get('coth.plan', []);
         $dates = isset($stored['dates']) && is_array($stored['dates']) ? array_values($stored['dates']) : [];
         $picks = isset($stored['tables']) && is_array($stored['tables']) ? $stored['tables'] : [];
+        $extras = isset($stored['extra']) && is_array($stored['extra']) ? $stored['extra'] : [];
+        $headcount = isset($stored['people']) && is_array($stored['people']) ? $stored['people'] : [];
         $open = $catalog->eventDates();
         $clean = [];
         foreach ($dates as $date) {
@@ -339,26 +455,51 @@ class CothController extends Controller
             if (! $table) {
                 return redirect()->route('coth.tables', ['date' => $date, 'dates' => implode(',', $clean)]);
             }
-            $slot = CothSlot::where('coth_table_id', $table->id)->whereDate('event_date', $date)->first();
-            if (! $slot || ! $slot->is_enabled || $slot->status !== 'open') {
-                unset($picks[$date]);
-                $request->session()->put('coth.plan', ['dates' => $clean, 'tables' => $picks]);
-
-                return redirect()->route('coth.tables', ['date' => $date, 'dates' => implode(',', $clean), 'section' => optional($table->section)->code])
-                    ->with('not_permitted', $table->code.' is no longer available on that day. Choose another table.');
+            $second = null;
+            if (! empty($extras[$date])) {
+                $second = CothTable::where('code', $extras[$date])->where('is_active', 1)->first();
             }
-            $chairs = max(0, (int) $request->old('chairs.'.$date, 0));
-            $lines[] = ['table' => $table, 'date' => $date, 'chairs' => $chairs];
+            $dayTables = [$table];
+            if ($second && $second->id !== $table->id) {
+                $dayTables[] = $second;
+            }
+            foreach ($dayTables as $dayTable) {
+                $slot = CothSlot::where('coth_table_id', $dayTable->id)->whereDate('event_date', $date)->first();
+                if (! $slot || ! $slot->is_enabled || $slot->status !== 'open') {
+                    unset($picks[$date], $extras[$date], $headcount[$date]);
+                    $request->session()->put('coth.plan', [
+                        'dates' => $clean,
+                        'tables' => $picks,
+                        'extra' => $extras,
+                        'people' => $headcount,
+                    ]);
+
+                    return redirect()->route('coth.tables', ['date' => $date, 'dates' => implode(',', $clean)])
+                        ->with('not_permitted', 'That seating is no longer available on this day. Choose the number of people again.');
+                }
+            }
+            $people = isset($headcount[$date]) ? (int) $headcount[$date] : (int) $table->capacity;
+            $price = 0;
+            foreach ($dayTables as $dayTable) {
+                $price += (int) $dayTable->price;
+                $lines[] = ['table' => $dayTable, 'date' => $date, 'chairs' => 0];
+            }
+            $count = count($dayTables);
             $js[] = [
                 'date' => $date,
                 'label' => Carbon::parse($date)->format('j M').(isset($titles[$date]) ? ' · '.$titles[$date] : ''),
-                'table' => $table->code,
+                'table' => $people.' '.($people === 1 ? 'person' : 'people'),
+                'codes' => array_map(function ($dayTable) {
+                    return $dayTable->code;
+                }, $dayTables),
                 'table_id' => $table->id,
-                'section' => optional($table->section)->name,
-                'price' => (int) $table->price,
-                'rate' => (int) ($pricing->extraChairRate($table) ?: 0),
-                'max' => (int) $pricing->extraChairLimit($table),
-                'change' => route('coth.tables', ['date' => $date, 'dates' => implode(',', $clean), 'section' => optional($table->section)->code]),
+                'table_count' => $count,
+                'people' => $people,
+                'section' => $count === 1 ? 'One table' : 'Two tables',
+                'price' => $price,
+                'rate' => 0,
+                'max' => 0,
+                'change' => route('coth.tables', ['date' => $date, 'dates' => implode(',', $clean)]),
             ];
         }
         $settings = $reservations->settings();
@@ -653,19 +794,26 @@ class CothController extends Controller
         $stored = $request->session()->get('coth.plan', []);
         $dates = isset($stored['dates']) && is_array($stored['dates']) ? $stored['dates'] : [];
         $picks = isset($stored['tables']) && is_array($stored['tables']) ? $stored['tables'] : [];
+        $extras = isset($stored['extra']) && is_array($stored['extra']) ? $stored['extra'] : [];
         $postedChairs = isset($data['chairs']) && is_array($data['chairs']) ? $data['chairs'] : [];
         $lines = [];
         foreach ($dates as $date) {
             $code = isset($picks[$date]) ? $picks[$date] : null;
             $table = $code ? CothTable::where('code', $code)->where('is_active', 1)->first() : null;
             if (! $table) {
-                return back()->withInput()->with('not_permitted', 'Choose a table for every selected day.');
+                return back()->withInput()->with('not_permitted', 'Choose how many people are coming on every selected day.');
             }
             $lines[] = [
                 'table' => $table,
                 'date' => $date,
                 'chairs' => max(0, (int) (isset($postedChairs[$date]) ? $postedChairs[$date] : 0)),
             ];
+            if (! empty($extras[$date])) {
+                $second = CothTable::where('code', $extras[$date])->where('is_active', 1)->first();
+                if ($second && $second->id !== $table->id) {
+                    $lines[] = ['table' => $second, 'date' => $date, 'chairs' => 0];
+                }
+            }
         }
         try {
             $reservation = $reservations->holdPlan($lines, $data);

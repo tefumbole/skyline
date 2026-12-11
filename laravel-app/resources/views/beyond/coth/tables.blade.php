@@ -35,6 +35,43 @@
     .coth-wrap.is-fit .coth-exp-head { align-items: center; }
     .coth-wrap.is-fit .coth-exp-title { font-size: clamp(28px, 3vw, 40px); margin: 2px 0; }
     .coth-wrap.is-fit .coth-exp-h { margin: 6px 0 8px; font-size: clamp(26px, 2.6vw, 34px); }
+    .coth-seat-form { display: flex; flex-direction: column; gap: 12px; min-height: 0; flex: 1 1 auto; }
+    .coth-room {
+        flex: 1 1 auto; min-height: 180px; border: 1px solid rgba(198,161,91,.45); border-radius: 18px;
+        background: radial-gradient(420px 180px at 50% 45%, rgba(198,161,91,.16), rgba(28,20,16,0) 70%), #1C1410;
+        display: flex; align-items: center; justify-content: center; padding: 18px 12px; overflow: hidden;
+    }
+    .coth-sets { display: flex; align-items: center; justify-content: center; gap: 28px; width: 100%; }
+    .coth-set { display: grid; grid-template-columns: 54px minmax(140px, 280px) 54px; grid-template-rows: auto auto auto; justify-items: center; align-items: center; gap: 8px 6px; }
+    .coth-side { display: flex; gap: 10px; justify-content: center; align-items: center; min-height: 8px; }
+    .coth-side.top { grid-column: 2; grid-row: 1; }
+    .coth-side.bottom { grid-column: 2; grid-row: 3; }
+    .coth-side.left { grid-column: 1; grid-row: 2; flex-direction: column; }
+    .coth-side.right { grid-column: 3; grid-row: 2; flex-direction: column; }
+    .coth-rect {
+        grid-column: 2; grid-row: 2; width: 100%; height: 92px; border-radius: 16px;
+        border: 2px solid #C6A15B; background: linear-gradient(180deg, #6a4a2b, #3c2918 55%, #2a1c12);
+        box-shadow: inset 0 0 0 6px rgba(232,200,120,.18), 0 10px 24px rgba(0,0,0,.35);
+    }
+    .coth-person { width: 36px; display: flex; flex-direction: column; align-items: center; gap: 2px; color: #E8C878; }
+    .coth-person i {
+        width: 14px; height: 14px; border-radius: 999px; background: #F0D078; display: block;
+        box-shadow: 0 8px 0 -2px #C6A15B;
+    }
+    .coth-person b { font-size: 10px; font-weight: 700; letter-spacing: .04em; }
+    .coth-seat-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+    .coth-people { display: flex; align-items: center; gap: 8px; }
+    .coth-people button, .coth-next {
+        border: 1px solid rgba(232,200,120,.7); background: #1C1410; color: #E8C878; border-radius: 12px; font-weight: 700;
+    }
+    .coth-people button { width: 40px; height: 40px; font-size: 20px; }
+    .coth-people input {
+        width: 72px; height: 40px; text-align: center; border-radius: 12px; border: 1px solid rgba(198,161,91,.55);
+        background: #24160F; color: #F6EFE4; font-size: 18px; font-weight: 700;
+    }
+    .coth-next { padding: 12px 18px; background: #F0D078; color: #1A1008; }
+    .coth-next:disabled { opacity: .45; }
+    .coth-seat-note { margin: 0; color: rgba(246,239,228,.7); font-size: 14px; }
     .coth-exp-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
     .coth-wrap.is-fit .coth-exp-grid { flex: 1 1 auto; min-height: 0; gap: 12px; }
     .coth-exp-card {
@@ -82,6 +119,7 @@
         .coth-exp-hero { height: 180px; }
         .coth-exp-head, .coth-flow { display: block; min-width: 0; }
         .coth-flow { display: flex; margin-top: 16px; }
+        .coth-sets { flex-direction: column; gap: 18px; }
         .coth-exp-grid { grid-template-columns: 1fr 1fr; }
         .coth-wrap.is-fit .coth-exp-photo { height: 240px; min-height: 240px; flex: none; }
     }
@@ -183,9 +221,9 @@
                     <p class="text-brand-gold text-sm m-0 mb-1">{{ $nightTitle }}</p>
                 @endif
                 @if ($planCount > 1)
-                    <p class="text-white/60 text-sm m-0">Day {{ $planIndex + 1 }} of {{ $planCount }}. Say how many people are coming. That number is the table. You pay once, with {{ ($planCount - 1) * 5 }}% off.</p>
+                    <p class="text-white/60 text-sm m-0">Day {{ $planIndex + 1 }} of {{ $planCount }}. Say how many people are coming this day. One to six share one table. Seven to twelve use two tables. You pay once, with {{ ($planCount - 1) * 5 }}% off.</p>
                 @else
-                    <p class="text-white/60 text-sm m-0">Say how many people are coming. Four people is a table of four. Eight people is a table of eight. Drinks come next.</p>
+                    <p class="text-white/60 text-sm m-0">Say how many people are coming. One to six share one table. Seven to twelve use two tables. Drinks come next.</p>
                 @endif
                 @if ($planCount > 1)
                     <div class="flex flex-wrap gap-3 mt-4">
@@ -194,7 +232,8 @@
                                 $planPicked = ! empty($planPicks[$planDate]);
                                 $planLabel = \Carbon\Carbon::parse($planDate)->format('j M');
                                 if ($planPicked) {
-                                    $planLabel .= ' · '.$planPicks[$planDate];
+                                    $coming = (int) (($planPeople[$planDate] ?? 0));
+                                    $planLabel .= $coming > 0 ? ' · '.$coming.' people' : ' · seated';
                                 } elseif ($planDate === $date) {
                                     $planLabel .= ' · choose';
                                 }
@@ -234,23 +273,24 @@
 
         @if (! $section)
             <h2 class="coth-exp-h">How many people?</h2>
-            <div class="coth-exp-grid">
-                @forelse (($parties ?? []) as $party)
-                    <a class="coth-exp-card" href="{{ route('coth.party', ['date' => $date, 'dates' => $datesQuery, 'people' => $party['people']]) }}">
-                        <span class="coth-exp-body">
-                            <h3>Table of {{ $party['people'] }}</h3>
-                            <span class="coth-exp-from">{{ $party['people'] }} {{ $party['people'] === 1 ? 'person' : 'people' }}</span>
-                            @if ($party['from'] !== null)
-                                <span class="coth-exp-from">From {{ number_format($party['from']) }} FCFA</span>
-                            @endif
-                            <span class="coth-exp-count">{{ $party['open'] }} open</span>
-                            <span class="coth-exp-go">Choose drinks &nbsp;&rarr;</span>
-                        </span>
-                    </a>
-                @empty
-                    <p class="text-white/70">No table is open for this day.</p>
-                @endforelse
-            </div>
+            <form class="coth-seat-form" method="get" action="{{ route('coth.party') }}" id="coth-seat-form">
+                <input type="hidden" name="date" value="{{ $date }}">
+                <input type="hidden" name="dates" value="{{ $datesQuery }}">
+                <div class="coth-room" id="coth-room" aria-live="polite">
+                    <div class="coth-sets" id="coth-sets"></div>
+                </div>
+                <p class="coth-seat-note" id="coth-seat-note">The table is empty. Say how many people are coming this day.</p>
+                <div class="coth-seat-bar">
+                    <label class="coth-people">
+                        <span class="text-white/70 text-sm">People this day</span>
+                        <button type="button" id="coth-less" aria-label="Fewer people">−</button>
+                        <input id="coth-people" name="people" type="number" inputmode="numeric" min="1" max="12" value="" placeholder="0" aria-label="Number of people">
+                        <button type="button" id="coth-more" aria-label="More people">+</button>
+                    </label>
+                    <button class="coth-next" type="submit" id="coth-next" disabled>Continue</button>
+                </div>
+                <p class="coth-seat-note">The minimum deposit is 25,000 XAF per table.</p>
+            </form>
         @endif
 
         @if ($section)
@@ -408,6 +448,78 @@ document.querySelectorAll('.coth-fold').forEach(function (btn) {
         btn.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
     });
 });
+(function () {
+    var input = document.getElementById('coth-people');
+    var sets = document.getElementById('coth-sets');
+    var note = document.getElementById('coth-seat-note');
+    var next = document.getElementById('coth-next');
+    var form = document.getElementById('coth-seat-form');
+    if (!input || !sets) return;
+    function sides(n) {
+        var map = {1: [0, 0, 1, 0], 2: [1, 0, 1, 0], 3: [1, 1, 1, 0], 4: [1, 1, 1, 1], 5: [2, 1, 2, 0], 6: [2, 1, 2, 1]};
+        return map[n] || [0, 0, 0, 0];
+    }
+    function split(n) {
+        if (n < 7) return [n];
+        var first = Math.ceil(n / 2);
+        if (first > 6) first = 6;
+        return [first, n - first];
+    }
+    function people(count, start) {
+        var html = '';
+        var i;
+        for (i = 0; i < count; i++) {
+            html += '<span class="coth-person"><i></i><b>' + (start + i) + '</b></span>';
+        }
+        return html;
+    }
+    function table(count, start) {
+        var edge = sides(count);
+        return '<div class="coth-set">'
+            + '<div class="coth-side top">' + people(edge[0], start) + '</div>'
+            + '<div class="coth-side left">' + people(edge[3], start + edge[0]) + '</div>'
+            + '<div class="coth-rect"></div>'
+            + '<div class="coth-side right">' + people(edge[1], start + edge[0] + edge[3]) + '</div>'
+            + '<div class="coth-side bottom">' + people(edge[2], start + edge[0] + edge[3] + edge[1]) + '</div>'
+            + '</div>';
+    }
+    function draw() {
+        var n = parseInt(input.value, 10);
+        if (isNaN(n) || n < 1) {
+            sets.innerHTML = table(0, 1);
+            note.textContent = 'The table is empty. Say how many people are coming this day.';
+            next.disabled = true;
+            return;
+        }
+        if (n > 12) { n = 12; input.value = '12'; }
+        var groups = split(n);
+        var html = '';
+        var start = 1;
+        groups.forEach(function (count) {
+            html += table(count, start);
+            start += count;
+        });
+        sets.innerHTML = html;
+        note.textContent = n + (n === 1 ? ' person' : ' people') + ' · ' + (groups.length === 1 ? 'one table' : 'two tables');
+        next.disabled = false;
+    }
+    document.getElementById('coth-less').addEventListener('click', function () {
+        var n = parseInt(input.value, 10);
+        input.value = String(isNaN(n) || n <= 1 ? 1 : n - 1);
+        draw();
+    });
+    document.getElementById('coth-more').addEventListener('click', function () {
+        var n = parseInt(input.value, 10);
+        input.value = String(isNaN(n) || n < 1 ? 1 : Math.min(12, n + 1));
+        draw();
+    });
+    input.addEventListener('input', draw);
+    form.addEventListener('submit', function (event) {
+        var n = parseInt(input.value, 10);
+        if (isNaN(n) || n < 1 || n > 12) event.preventDefault();
+    });
+    draw();
+})();
 </script>
 
 @endsection

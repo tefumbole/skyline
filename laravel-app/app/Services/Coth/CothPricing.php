@@ -132,11 +132,15 @@ class CothPricing
      */
     public function quoteLines(array $lines, CothSetting $settings)
     {
-        $days = count($lines);
+        $dayKeys = [];
+        foreach ($lines as $line) {
+            $dayKeys[(string) $line['date']] = true;
+        }
+        $days = count($dayKeys);
         if ($days < 1) {
             return $this->quote(0, null, $settings);
         }
-        if ($days < 2) {
+        if (count($lines) < 2) {
             $line = $lines[0];
             $quote = $this->quote($line['table']->price, $line['date'], $settings, $line['table'], $line['chairs']);
             $quote['nights'] = 1;

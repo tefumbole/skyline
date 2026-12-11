@@ -199,10 +199,20 @@ class CothReservationService
             if (! in_array($date, $open, true)) {
                 throw new \InvalidArgumentException('Choose a date between 24 December 2026 and 2 January 2027.');
             }
-            if (isset($seen[$date])) {
-                throw new \InvalidArgumentException('Each day can be booked once in the same payment.');
+            $seatKey = $date.'#'.$table->id;
+            if (isset($seen[$seatKey])) {
+                throw new \InvalidArgumentException('Each table can be booked once on the same day.');
             }
-            $seen[$date] = true;
+            $seen[$seatKey] = true;
+            $dayCount = 0;
+            foreach ($seen as $key => $flag) {
+                if (strpos($key, $date.'#') === 0) {
+                    $dayCount++;
+                }
+            }
+            if ($dayCount > 2) {
+                throw new \InvalidArgumentException('A day can use one table, or two tables when more than six people are coming.');
+            }
             $normalized[] = [
                 'table' => $table,
                 'date' => $date,
@@ -212,7 +222,11 @@ class CothReservationService
         if (! count($normalized)) {
             throw new \InvalidArgumentException('Select at least one day.');
         }
-        if (count($normalized) > 8) {
+        $dayKeys = [];
+        foreach ($normalized as $line) {
+            $dayKeys[$line['date']] = true;
+        }
+        if (count($dayKeys) > 8) {
             throw new \InvalidArgumentException('A stay can be from 1 to 8 days.');
         }
         usort($normalized, function ($a, $b) {
@@ -308,7 +322,11 @@ class CothReservationService
             ];
             $payload = array_merge($payload, $this->drinkPayload($guest));
             if (Schema::hasColumn('coth_reservations', 'nights')) {
-                $payload['nights'] = count($normalized);
+                $nightKeys = [];
+                foreach ($normalized as $line) {
+                    $nightKeys[$line['date']] = true;
+                }
+                $payload['nights'] = count($nightKeys);
                 $payload['stay_discount_percent'] = (int) $quote['stay_percent'];
             }
             $reservation = CothReservation::create($payload);

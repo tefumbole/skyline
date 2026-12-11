@@ -93,7 +93,7 @@
                                     <div class="flex items-start justify-between gap-3">
                                         <div>
                                             <div class="font-semibold">{{ $line['label'] }}</div>
-                                            <div class="text-sm text-white/70">{{ $line['table'] }} · {{ $line['section'] }} · {{ number_format((int) $line['price']) }} FCFA</div>
+                                            <div class="text-sm text-white/70">{{ (int) ($line['people'] ?? 0) }} {{ (int) ($line['people'] ?? 0) === 1 ? 'person' : 'people' }} · {{ $line['section'] }} · {{ number_format((int) $line['price']) }} FCFA</div>
                                         </div>
                                         <a class="text-xs text-brand-gold underline" href="{{ $line['change'] }}">Change</a>
                                     </div>
@@ -154,8 +154,13 @@
                 @endif
 
                 <div>
-                    <h1 class="font-serif text-3xl m-0">Table of {{ (int) $table->capacity }}</h1>
-                    <p class="text-sm text-white/60 mt-2 m-0">{{ (int) $table->capacity }} {{ (int) $table->capacity === 1 ? 'person' : 'people' }} sit at this table. Choose the drinks, then your details.</p>
+                    @if (! empty($planMode))
+                        <h1 class="font-serif text-3xl m-0">Your party</h1>
+                        <p class="text-sm text-white/60 mt-2 m-0">The seats are set. Choose the drinks, then your details. The minimum deposit is 25,000 XAF per table.</p>
+                    @else
+                        <h1 class="font-serif text-3xl m-0">Table of {{ (int) $table->capacity }}</h1>
+                        <p class="text-sm text-white/60 mt-2 m-0">{{ (int) $table->capacity }} {{ (int) $table->capacity === 1 ? 'person' : 'people' }} sit at this table. Choose the drinks, then your details.</p>
+                    @endif
                 </div>
 
                 @include('beyond.coth._drinks', ['drinkGroups' => $drinkGroups])
@@ -633,7 +638,10 @@
         var tableCount = 1;
         if (planLines.length) {
             var seenTables = {};
-            planLines.forEach(function (line) { seenTables[line.table] = true; });
+            planLines.forEach(function (line) {
+                var codes = line.codes && line.codes.length ? line.codes : [line.table];
+                codes.forEach(function (code) { seenTables[code] = true; });
+            });
             tableCount = Object.keys(seenTables).length || 1;
         }
         var deposit = Math.ceil(bookingTotal * depositPct / 100);

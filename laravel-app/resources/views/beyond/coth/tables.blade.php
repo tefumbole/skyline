@@ -90,24 +90,16 @@
     .lounge-piece.is-couch { width: 148px; }
     .lounge-piece.is-chair { width: 64px; }
     .lounge-table { grid-area: table; width: 196px; margin: 0; }
+    .lounge { column-gap: 14px; }
     .face-south img { transform: scaleY(-1); }
-    .lounge-piece.is-turned.is-chair { width: 54px; height: 64px; }
-    .lounge-piece.is-turned.is-couch { width: 96px; height: 148px; }
-    .lounge-piece.is-turned img { position: absolute; left: 50%; top: 50%; max-width: none; }
-    .lounge-piece.is-turned.is-chair img { width: 64px; height: 54px; }
-    .lounge-piece.is-turned.is-couch img { width: 148px; height: 96px; }
-    .face-west.is-chair img, .face-west.is-couch img { transform: translate(-50%, -50%) rotate(-90deg); }
-    .face-east.is-chair img, .face-east.is-couch img { transform: translate(-50%, -50%) rotate(90deg); }
+    .face-west img { transform: rotate(-90deg); }
+    .face-east img { transform: rotate(90deg); }
     .lounge-nums {
         position: absolute; left: 0; right: 0; bottom: 16%;
         display: flex; justify-content: center; gap: 14px; pointer-events: none;
     }
-    .face-south .lounge-nums { top: 16%; bottom: auto; }
-    .face-west .lounge-nums, .face-east .lounge-nums {
-        top: 50%; bottom: auto; width: auto; transform: translateY(-50%); flex-direction: column; gap: 4px;
-    }
-    .face-west .lounge-nums { right: 2px; left: auto; }
-    .face-east .lounge-nums { left: 2px; right: auto; }
+    .face-south .lounge-nums { top: 20%; bottom: auto; }
+    .face-west .lounge-nums, .face-east .lounge-nums { top: 50%; bottom: auto; transform: translateY(-50%); }
     .lounge-nums b {
         width: 20px; height: 20px; border-radius: 999px; background: rgba(246,239,228,.94); color: #3a2216;
         display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 800;
@@ -115,27 +107,19 @@
     }
     .lounge-row { display: flex; align-items: center; justify-content: center; }
     .lounge-join {
-        width: 26px; height: 8px; flex: 0 0 auto; border-radius: 999px;
+        width: 42px; height: 8px; flex: 0 0 auto; border-radius: 999px;
         background: linear-gradient(90deg, #8d6a34, #F0D078, #8d6a34);
         box-shadow: 0 0 12px rgba(240,208,120,.5);
     }
     .coth-sets.is-pair .lounge-piece.is-couch { width: 104px; }
     .coth-sets.is-pair .lounge-piece.is-chair { width: 46px; }
     .coth-sets.is-pair .lounge-table { width: 138px; }
-    .coth-sets.is-pair .lounge-piece.is-turned.is-chair { width: 40px; height: 46px; }
-    .coth-sets.is-pair .lounge-piece.is-turned.is-chair img { width: 46px; height: 40px; }
-    .coth-sets.is-pair .lounge-piece.is-turned.is-couch { width: 68px; height: 104px; }
-    .coth-sets.is-pair .lounge-piece.is-turned.is-couch img { width: 104px; height: 68px; }
     .coth-sets.is-pair .lounge-nums b { width: 16px; height: 16px; font-size: 10px; }
-    .coth-sets.is-pair .lounge-join { width: 16px; }
+    .coth-sets.is-pair .lounge-join { width: 22px; }
     @media (max-width: 640px) {
         .lounge-piece.is-couch { width: 112px; }
         .lounge-piece.is-chair { width: 48px; }
         .lounge-table { width: 150px; }
-        .lounge-piece.is-turned.is-chair { width: 42px; height: 48px; }
-        .lounge-piece.is-turned.is-chair img { width: 48px; height: 42px; }
-        .lounge-piece.is-turned.is-couch { width: 74px; height: 112px; }
-        .lounge-piece.is-turned.is-couch img { width: 112px; height: 74px; }
     }
     .coth-exp-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
     .coth-wrap.is-fit .coth-exp-grid { flex: 1 1 auto; min-height: 0; gap: 12px; }
@@ -553,9 +537,8 @@ document.querySelectorAll('.coth-fold').forEach(function (btn) {
         var marks = '';
         var i;
         for (i = 0; i < nums.length; i++) marks += '<b>' + nums[i] + '</b>';
-        var turned = (place === 'west' || place === 'east') ? ' is-turned' : '';
         var label = kind === 'couch' ? 'Couch for two' : 'Chair';
-        return '<figure class="lounge-piece is-' + kind + ' face-' + place + turned + '"><img src="' + src + '" alt="' + label + '"><span class="lounge-nums">' + marks + '</span></figure>';
+        return '<figure class="lounge-piece is-' + kind + ' face-' + place + '"><img src="' + src + '" alt="' + label + '"><span class="lounge-nums">' + marks + '</span></figure>';
     }
     function table(count, start) {
         var seats = plan(count);

@@ -171,15 +171,16 @@
             overflow: hidden;
             background: #07111c;
         }
-        .frame a { display: block; width: 100%; height: 100%; }
+        .frame a { display: block; position: absolute; inset: 0; }
         .poster {
+            position: absolute;
+            inset: 0;
             width: 100%;
             height: 100%;
             max-width: none;
-            object-fit: contain;
+            object-fit: cover;
             object-position: center center;
             display: block;
-            background: #07111c;
         }
         .foot {
             display: flex;
@@ -320,7 +321,7 @@
         </div>
         <div class="frame">
             <a href="{{ route('coth.index') }}" aria-label="Reserve Chill on the Hill">
-                <img class="poster" src="{{ url('public/branding/chill-on-the-hill.jpg') }}?v=flyer" width="1024" height="682" alt="Chill on the Hill, 24 December 2026 to 2 January 2027. Scan to reserve.">
+                <img class="poster" src="{{ url('public/branding/chill-on-the-hill.jpg') }}?v=fill" width="1024" height="682" alt="Chill on the Hill, 24 December 2026 to 2 January 2027. Scan to reserve.">
             </a>
         </div>
     </main>

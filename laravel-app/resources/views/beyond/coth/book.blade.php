@@ -60,21 +60,19 @@
 @section('content')
 <div class="coth-shell text-white min-h-[80vh] py-6 px-4">
     <div class="max-w-6xl mx-auto">
-        <div class="flex items-center justify-between flex-wrap gap-3">
-            <p class="text-brand-gold font-serif text-xl tracking-[0.25em] uppercase m-0">CHILL ON THE HILL</p>
-            <a href="{{ route('coth.tables', ['date' => $date, 'section' => $table->section->code]) }}" class="text-sm text-brand-gold">&larr; Back to tables</a>
-        </div>
-
-        <div class="mt-4 mb-6">
-            @include('beyond.coth._stepper', ['current' => 1])
+        <div class="flex items-center justify-between flex-wrap gap-4 mb-6">
+            <a href="{{ route('coth.tables', ['date' => $date, 'section' => $table->section->code]) }}" class="text-sm text-brand-gold shrink-0">&larr; Back to tables</a>
+            <div class="flex-1 min-w-[240px]">
+                @include('beyond.coth._stepper', ['current' => 1])
+            </div>
         </div>
 
         @if (session('not_permitted'))
             <div class="rounded-xl border border-red-400/40 bg-red-500/10 px-4 py-3 text-sm mb-4">{{ session('not_permitted') }}</div>
         @endif
 
-        <form id="coth-form" method="POST" action="{{ route('coth.hold') }}" class="coth-form grid grid-cols-1 lg:grid-cols-5 gap-6 items-start">
-            <div class="coth-card rounded-3xl p-6 lg:p-8 lg:col-span-3 space-y-6">
+        <form id="coth-form" method="POST" action="{{ route('coth.hold') }}" class="coth-form space-y-6">
+            <div class="coth-card rounded-3xl p-6 lg:p-8 space-y-6">
                 @csrf
                 <input type="hidden" name="table_id" value="{{ $table->id }}">
                 <input type="hidden" name="event_date" value="{{ $date }}">
@@ -146,16 +144,6 @@
                     <input type="hidden" name="extra_chairs" id="coth-qty" value="0">
                 @endif
 
-                <div>
-                    @if (! empty($planMode))
-                        <h1 class="font-serif text-3xl m-0">Your party</h1>
-                        <p class="text-sm text-white/60 mt-2 m-0">The seats are set. Choose the drinks. The deposit is 25,000 XAF per table per day.</p>
-                    @else
-                        <h1 class="font-serif text-3xl m-0">Table of {{ (int) $table->capacity }}</h1>
-                        <p class="text-sm text-white/60 mt-2 m-0">{{ (int) $table->capacity }} {{ (int) $table->capacity === 1 ? 'person' : 'people' }} sit at this table. Choose the drinks, then your details.</p>
-                    @endif
-                </div>
-
                 @if (! empty($planMode) && count($planLines) > 1)
                     <div>
                         <span class="block text-[11px] uppercase tracking-[0.18em] text-white/55 mb-2">Drinks for each day</span>
@@ -173,9 +161,54 @@
                 @else
                     @include('beyond.coth._drinks', ['drinkGroups' => $drinkGroups])
                 @endif
+            </div>
 
-                {{-- Step 2 (within Stage 1): name, email, extras, pay choice, terms --}}
-                <div id="coth-step-2" class="space-y-5 coth-hidden">
+            {{-- WhatsApp number + verification, full width at the bottom. --}}
+            <div class="coth-card rounded-3xl p-6 lg:p-8 space-y-4">
+                <div>
+                    <h2 class="text-lg m-0">Your WhatsApp number</h2>
+                    <p class="text-sm text-white/60 mt-1 m-0">Enter the WhatsApp number and tap Next. We send a 6-digit code to verify it.</p>
+                </div>
+                <div>
+                    <label class="block">
+                        <span class="block text-[11px] uppercase tracking-[0.18em] text-white/55 mb-2">WhatsApp number</span>
+                        <div class="coth-field rounded-2xl flex items-center px-3 py-2 gap-2 max-w-md">
+                            <span class="opacity-80">&#128222;</span>
+                            <div class="coth-country border-r border-white/15 pr-2" id="coth-country">
+                                <button type="button" class="coth-country-btn" id="coth-country-btn" aria-haspopup="listbox" aria-expanded="false">
+                                    <span id="coth-country-label">Cameroon +237</span>
+                                </button>
+                                <div class="coth-country-menu" id="coth-country-menu" hidden>
+                                    <input id="coth-country-search" type="search" placeholder="Search country" autocomplete="off" aria-label="Search country">
+                                    <ul id="coth-country-list" role="listbox"></ul>
+                                </div>
+                                <input type="hidden" id="coth-dial" value="237">
+                            </div>
+                            <input id="coth-local" data-wa-phone="off" required inputmode="tel" autocomplete="tel-national" placeholder="WhatsApp number" class="flex-1 bg-transparent outline-none text-white placeholder-white/35 min-w-0">
+                            <input type="hidden" name="phone" id="coth-phone-hidden" value="{{ old('phone') }}">
+                            <button type="button" id="coth-resolve" class="shrink-0 text-xs font-bold uppercase tracking-[0.14em] bg-brand-gold text-[#24160F] rounded-full px-4 py-2">Next</button>
+                        </div>
+                    </label>
+                    <p class="text-xs text-white/50 mt-2">Cameroon is selected. Search for another country if you need it.</p>
+                    <p id="coth-phone-err" class="text-xs text-red-300 mt-2 coth-hidden"></p>
+                </div>
+                <div id="coth-otp-box" class="space-y-3 coth-hidden">
+                    <label class="block">
+                        <span class="block text-[11px] uppercase tracking-[0.18em] text-white/55 mb-2">WhatsApp code</span>
+                        <div class="coth-field rounded-2xl flex items-center px-4 py-3 gap-3 max-w-md">
+                            <input id="coth-otp" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6-digit code" class="coth-otp-input">
+                            <button type="button" id="coth-otp-go" class="shrink-0 text-xs font-bold uppercase tracking-[0.14em] bg-brand-gold text-[#24160F] rounded-full px-4 py-2">Verify</button>
+                        </div>
+                    </label>
+                    <div class="flex items-center justify-between gap-3 max-w-md">
+                        <p id="coth-otp-err" class="text-xs text-red-300 m-0 coth-hidden"></p>
+                        <button type="button" id="coth-otp-resend" class="text-sm text-brand-gold underline bg-transparent border-0 p-0">Resend code</button>
+                    </div>
+                </div>
+            </div>
+
+            {{-- Step 2: name, email, payment — revealed after the WhatsApp code is accepted. --}}
+            <div id="coth-step-2" class="coth-card rounded-3xl p-6 lg:p-8 space-y-5 coth-hidden">
                     <div>
                         <label class="block">
                             <span class="flex items-center justify-between mb-2">
@@ -242,53 +275,7 @@
                         Continue to payment &rarr;
                     </button>
                     <p class="text-xs text-white/55 text-center -mt-2">The WhatsApp code must be accepted before this booking is saved.</p>
-                </div>
             </div>
-
-            <aside class="lg:col-span-2 lg:sticky lg:top-4 self-start">
-                <div class="coth-card rounded-3xl p-6 space-y-4">
-                    <div>
-                        <h2 class="text-lg m-0">Your number</h2>
-                        <p class="text-sm text-white/60 mt-1 m-0">Enter the WhatsApp number, then the code. The drinks stay on the left.</p>
-                    </div>
-                    <div>
-                        <label class="block">
-                            <span class="block text-[11px] uppercase tracking-[0.18em] text-white/55 mb-2">WhatsApp number</span>
-                            <div class="coth-field rounded-2xl flex items-center px-3 py-2 gap-2">
-                                <span class="opacity-80">&#128222;</span>
-                                <div class="coth-country border-r border-white/15 pr-2" id="coth-country">
-                                    <button type="button" class="coth-country-btn" id="coth-country-btn" aria-haspopup="listbox" aria-expanded="false">
-                                        <span id="coth-country-label">Cameroon +237</span>
-                                    </button>
-                                    <div class="coth-country-menu" id="coth-country-menu" hidden>
-                                        <input id="coth-country-search" type="search" placeholder="Search country" autocomplete="off" aria-label="Search country">
-                                        <ul id="coth-country-list" role="listbox"></ul>
-                                    </div>
-                                    <input type="hidden" id="coth-dial" value="237">
-                                </div>
-                                <input id="coth-local" data-wa-phone="off" required inputmode="tel" autocomplete="tel-national" placeholder="WhatsApp number" class="flex-1 bg-transparent outline-none text-white placeholder-white/35 min-w-0">
-                                <input type="hidden" name="phone" id="coth-phone-hidden" value="{{ old('phone') }}">
-                                <button type="button" id="coth-resolve" class="shrink-0 text-xs font-bold uppercase tracking-[0.14em] bg-brand-gold text-[#24160F] rounded-full px-4 py-2">Next</button>
-                            </div>
-                        </label>
-                        <p class="text-xs text-white/50 mt-2">Cameroon is selected. Search for another country if you need it.</p>
-                        <p id="coth-phone-err" class="text-xs text-red-300 mt-2 coth-hidden"></p>
-                    </div>
-                    <div id="coth-otp-box" class="space-y-3">
-                        <label class="block">
-                            <span class="block text-[11px] uppercase tracking-[0.18em] text-white/55 mb-2">WhatsApp code</span>
-                            <div class="coth-field rounded-2xl flex items-center px-4 py-3 gap-3">
-                                <input id="coth-otp" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6-digit code" class="coth-otp-input">
-                                <button type="button" id="coth-otp-go" class="shrink-0 text-xs font-bold uppercase tracking-[0.14em] bg-brand-gold text-[#24160F] rounded-full px-4 py-2">Verify</button>
-                            </div>
-                        </label>
-                        <div class="flex items-center justify-between gap-3">
-                            <p id="coth-otp-err" class="text-xs text-red-300 m-0 coth-hidden"></p>
-                            <button type="button" id="coth-otp-resend" class="text-sm text-brand-gold underline bg-transparent border-0 p-0">Resend code</button>
-                        </div>
-                    </div>
-                </div>
-            </aside>
         </form>
     </div>
 </div>
@@ -386,6 +373,7 @@
         phoneReady = false;
         hidden.value = '';
         step2.classList.add('coth-hidden');
+        if (otpBox) otpBox.classList.add('coth-hidden');
         if (otpInput) otpInput.value = '';
     }
     function nationalDigits(raw, dialCode) {

@@ -45,11 +45,21 @@ class CothDrinkCatalog
             $groups[$drink['category']][] = array(
                 'code' => $drink['code'],
                 'name' => $drink['name'],
-                'image' => url('public/branding/coth-drinks/'.$drink['code'].'.jpg'),
+                'image' => $this->imageUrl($drink['code']),
             );
         }
 
         return $groups;
+    }
+
+    // Prefer the background-free PNG when one exists; otherwise use the original
+    // photo. A handful of bottles only have low-resolution source shots that do
+    // not cut cleanly, so they keep their framed JPG.
+    protected function imageUrl($code)
+    {
+        $ext = is_file(public_path('branding/coth-drinks/'.$code.'.png')) ? 'png' : 'jpg';
+
+        return url('public/branding/coth-drinks/'.$code.'.'.$ext);
     }
 
     public function codes($picked)

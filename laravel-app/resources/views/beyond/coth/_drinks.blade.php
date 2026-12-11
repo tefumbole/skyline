@@ -10,23 +10,34 @@
 @endphp
 <div>
     <h3 class="font-semibold text-base m-0">{{ $drinkDay ? 'Drinks for this day' : 'Drink of choice' }}</h3>
-    <p class="text-xs text-white/60 m-0 mb-3">Tick the bottles you want{{ $drinkDay ? ' for this day' : '' }}. You can choose from more than one category. Prices are hidden so the hotel can prepare the stock.</p>
-    @foreach ($drinkGroups as $category => $drinks)
-        <p class="text-[11px] uppercase tracking-[0.18em] text-brand-gold mt-4 mb-2">{{ $category }}</p>
-        <div class="grid grid-cols-3 sm:grid-cols-4 gap-2">
-            @foreach ($drinks as $drink)
-                <label class="coth-drink rounded-xl border border-white/20 bg-black/30 overflow-hidden cursor-pointer block {{ in_array($drink['code'], $picked, true) ? 'is-on' : '' }}">
-                    <input type="checkbox" name="{{ $drinkName }}" value="{{ $drink['code'] }}" class="sr-only" @if(in_array($drink['code'], $picked, true)) checked @endif>
-                    <span class="coth-tick" aria-hidden="true">&#10003;</span>
-                    <img src="{{ $drink['image'] }}" alt="{{ $drink['name'] }}" class="w-full h-16 object-contain bg-[#07111f]">
-                    <span class="coth-drink-name block px-1.5 py-1.5 text-[11px] leading-tight text-center">{{ $drink['name'] }}</span>
-                </label>
-            @endforeach
-        </div>
-    @endforeach
+    <p class="text-xs text-white/60 m-0 mb-4">Tick the bottles you want. You can choose from more than one category.</p>
+    <div class="md:columns-2 md:gap-8">
+        @foreach ($drinkGroups as $category => $drinks)
+            <div class="coth-cat-block break-inside-avoid mb-6">
+                <p class="coth-cat-title text-base font-extrabold tracking-wide text-brand-gold mt-0 mb-3">{{ $category }}</p>
+                <div class="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                    @foreach ($drinks as $drink)
+                        <label class="coth-drink rounded-xl border border-white/15 overflow-hidden cursor-pointer block {{ in_array($drink['code'], $picked, true) ? 'is-on' : '' }}">
+                            <input type="checkbox" name="{{ $drinkName }}" value="{{ $drink['code'] }}" class="sr-only" @if(in_array($drink['code'], $picked, true)) checked @endif>
+                            <span class="coth-tick" aria-hidden="true">&#10003;</span>
+                            <img src="{{ $drink['image'] }}" alt="{{ $drink['name'] }}" class="coth-drink-img w-full h-28 object-contain p-2">
+                            <span class="coth-drink-name block px-1.5 pb-2 text-[11px] leading-tight text-center">{{ $drink['name'] }}</span>
+                        </label>
+                    @endforeach
+                </div>
+            </div>
+        @endforeach
+    </div>
 </div>
 <style>
-    .coth-drink { position: relative; }
+    .coth-drink {
+        position: relative;
+        background: linear-gradient(180deg, rgba(255,255,255,.07), rgba(255,255,255,.02));
+    }
+    .coth-drink-img {
+        /* The bottle art is background-free, so lift it off the card with a soft glow. */
+        filter: drop-shadow(0 8px 10px rgba(0,0,0,.45));
+    }
     .coth-drink.is-on {
         border-color: #E8C878;
         box-shadow: 0 0 0 2px #E8C878;

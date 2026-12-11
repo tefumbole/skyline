@@ -144,13 +144,15 @@ class SaleController extends Controller
 
     public function saleData(Request $request)
     {
-        $columns = array(
-            1 => 'created_at',
-            3 => 'grand_total',
-            4 => 'paid_amount',
-            5 => 'grand_total',
-            6 => 'payment_status',
-        );
+        list($order, $dir) = \App\Support\ListSort::pair($request, array(
+            1 => 'sales.created_at',
+            2 => '(select name from customers where customers.id = sales.customer_id)',
+            3 => 'sales.grand_total',
+            4 => 'sales.paid_amount',
+            5 => '(sales.grand_total - sales.paid_amount)',
+            6 => 'sales.payment_status',
+        ), 'sales.created_at');
+
         $starting_date = $request->input('starting_date');
         $ending_date = $request->input('ending_date');
         if (! is_string($starting_date) || ! preg_match('/^\d{4}-\d{2}-\d{2}$/', $starting_date)) {
@@ -182,10 +184,6 @@ class SaleController extends Controller
         else
             $limit = $totalData;
         $start = $request->input('start');
-        $columnIndex = (int) $request->input('order.0.column');
-        $orderColumn = isset($columns[$columnIndex]) ? $columns[$columnIndex] : 'created_at';
-        $order = 'sales.'.$orderColumn;
-        $dir = strtolower((string) $request->input('order.0.dir')) === 'asc' ? 'asc' : 'desc';
         if(empty($request->input('search.value'))) {
             if(Auth::user()->role_id > 2 && config('staff_access') == 'own')
                 $sales = Sale::with('biller', 'customer', 'warehouse', 'user')
@@ -194,7 +192,7 @@ class SaleController extends Controller
                         ->whereDate('created_at', '<=' ,$request->input('ending_date'))
                         ->offset($start)
                         ->limit($limit)
-                        ->orderBy($order, $dir)
+                        ->orderByRaw($order.' '.$dir)
                         ->get();
             elseif($warehouse_id != 0)
                 $sales = Sale::with('biller', 'customer', 'warehouse', 'user')
@@ -203,7 +201,7 @@ class SaleController extends Controller
                         ->whereDate('created_at', '<=' ,$request->input('ending_date'))
                         ->offset($start)
                         ->limit($limit)
-                        ->orderBy($order, $dir)
+                        ->orderByRaw($order.' '.$dir)
                         ->get();
             else
                 $sales = Sale::with('biller', 'customer', 'warehouse', 'user')
@@ -211,7 +209,7 @@ class SaleController extends Controller
                         ->whereDate('created_at', '<=' ,$request->input('ending_date'))
                         ->offset($start)
                         ->limit($limit)
-                        ->orderBy($order, $dir)
+                        ->orderByRaw($order.' '.$dir)
                         ->get();
         }
         else
@@ -242,7 +240,7 @@ class SaleController extends Controller
                             ])
                             ->offset($start)
                             ->limit($limit)
-                            ->orderBy($order,$dir)->get();
+                            ->orderByRaw($order.' '.$dir)->get();
 
                 $totalFiltered = Sale::
                             join('customers', 'sales.customer_id', '=', 'customers.id')
@@ -280,7 +278,7 @@ class SaleController extends Controller
                             ->orwhere('billers.name', 'LIKE', "%{$search}%")
                             ->offset($start)
                             ->limit($limit)
-                            ->orderBy($order,$dir)->get();
+                            ->orderByRaw($order.' '.$dir)->get();
 
                 $totalFiltered = Sale::
                             join('customers', 'sales.customer_id', '=', 'customers.id')
@@ -627,12 +625,34 @@ class SaleController extends Controller
             return $duplicateOrder;
         }
 
+        $posGuarded = false;
+        $posSubmission = null;
+        if (! empty($data['pos']) && empty($data['draft'])) {
+            $opened = app(\App\Services\Sales\OrderSubmissionService::class)->open($request, $data);
+            if (! empty($opened['response'])) {
+                return $opened['response'];
+            }
+            $posGuarded = true;
+            $posSubmission = $opened['submission'];
+        }
+        try {
         $lims_sale_data = Sale::create($data);
         if (! empty($data['momo_token'])) {
             $held = \Cache::get('pos:momo:'.$data['momo_token']);
             if (is_array($held)) {
                 $held['sale_id'] = $lims_sale_data->id;
                 \Cache::put('pos:momo:'.$data['momo_token'], $held, now()->addHours(3));
+            }
+            $attempt = app(\App\Services\Sales\PaymentAttemptService::class)->findByExternal($data['momo_token']);
+            if ($attempt) {
+                $attempt->sale_id = $lims_sale_data->id;
+                if (! empty($data['momo_verified'])) {
+                    $attempt->status = 'paid';
+                    if (! empty($data['campay_reference'])) {
+                        $attempt->provider_reference = (string) $data['campay_reference'];
+                    }
+                }
+                $attempt->save();
             }
         }
 
@@ -683,7 +703,11 @@ class SaleController extends Controller
         foreach ($product_id as $i => $id) {
             $product_sale['multi_product_batch_id'] = null;
             $product_sale['multi_product_batch_qty'] = null;
-            $lims_product_data = Product::where('id', $id)->first();
+            $productQuery = Product::where('id', $id);
+            if (\Illuminate\Support\Facades\DB::transactionLevel() > 0) {
+                $productQuery->lockForUpdate();
+            }
+            $lims_product_data = $productQuery->first();
             $product_sale['variant_id'] = null;
             $product_sale['product_batch_id'] = null;
             if($lims_product_data->type == 'combo' && $data['sale_status'] == 1){
@@ -800,7 +824,11 @@ class SaleController extends Controller
 
                     }
                     else {
-                        $lims_product_warehouse_data = Product_Warehouse::FindProductWithoutVariant($id, $data['warehouse_id'])->first();
+                        $warehouseQuery = Product_Warehouse::FindProductWithoutVariant($id, $data['warehouse_id']);
+                        if (\Illuminate\Support\Facades\DB::transactionLevel() > 0) {
+                            $warehouseQuery->lockForUpdate();
+                        }
+                        $lims_product_warehouse_data = $warehouseQuery->first();
                     }
 
                     if ($multi_qty == 1) {
@@ -851,11 +879,24 @@ class SaleController extends Controller
                 \App\Services\Restaurant\RestaurantAccess::can(auth()->user(), 'sales-add')
                 || \App\Services\Restaurant\RestaurantAccess::can(auth()->user(), 'waiter-orders')
             );
-            if ($mayPlace && empty($data['momo_verified']) && (! isset($data['sale_status']) || (int) $data['sale_status'] !== 3)) {
+            if ($mayPlace && (! isset($data['sale_status']) || (int) $data['sale_status'] !== 3)) {
                 app(\App\Services\Restaurant\RestaurantOrderService::class)->attachFromRequest($lims_sale_data, $request);
             }
         } catch (\Throwable $e) {
             \Log::error('restaurant order attach failed: '.$e->getMessage());
+            if (! empty($posGuarded)) {
+                throw $e;
+            }
+        }
+        if (! empty($data['pos'])) {
+            \App\Support\TableBoard::releaseToCashier($lims_sale_data);
+            if (is_array($momoHold) && ! empty($momoHold['pending'])) {
+                $pending = \Cache::get('pos:momo:'.$momoHold['pending']);
+                if (is_array($pending)) {
+                    $pending['sale_id'] = $lims_sale_data->id;
+                    \Cache::put('pos:momo:'.$momoHold['pending'], $pending, now()->addMinutes(30));
+                }
+            }
         }
         if($data['sale_status'] == 3)
             $message = 'Sale successfully added to draft';
@@ -952,6 +993,10 @@ class SaleController extends Controller
             $lims_payment_data->change = $data['paying_amount'] - $data['paid_amount'];
             $lims_payment_data->paying_method = $paying_method;
             $lims_payment_data->payment_note = $data['payment_note'];
+            if (! empty($data['campay_reference']) && \Illuminate\Support\Facades\Schema::hasColumn('payments', 'provider_reference')) {
+                $lims_payment_data->provider = 'campay';
+                $lims_payment_data->provider_reference = (string) $data['campay_reference'];
+            }
             $lims_payment_data->save();
 
             $lims_payment_data = Payment::latest()->first();
@@ -1052,7 +1097,16 @@ class SaleController extends Controller
 
                 $paypal_data['total'] = $total;
                 $response = $provider->setExpressCheckout($paypal_data);
-                // This will redirect user to PayPal
+                if (! empty($posGuarded)) {
+                    app(\App\Services\Messaging\OperationalNotices::class)->queue(
+                        'sale-notice-'.$lims_sale_data->id,
+                        'sale_whatsapp',
+                        ['sale_id' => $lims_sale_data->id]
+                    );
+                    app(\App\Services\Sales\OrderSubmissionService::class)->commit($posSubmission, $lims_sale_data);
+                    $posGuarded = false;
+                }
+
                 return redirect($response['paypal_link']);
             }
             elseif($paying_method == 'Deposit'){
@@ -1063,6 +1117,32 @@ class SaleController extends Controller
                 $lims_customer_data->points -= $data['used_points'];
                 $lims_customer_data->save();
             }
+        }
+
+        if (! empty($posGuarded)) {
+            app(\App\Services\Messaging\OperationalNotices::class)->queue(
+                'sale-notice-'.$lims_sale_data->id,
+                'sale_whatsapp',
+                ['sale_id' => $lims_sale_data->id]
+            );
+            app(\App\Services\Sales\OrderSubmissionService::class)->commit($posSubmission, $lims_sale_data);
+            $posGuarded = false;
+        }
+        } catch (\Throwable $posCheckoutError) {
+            app(\App\Services\Sales\OrderSubmissionService::class)->abort();
+            $posGuarded = false;
+            if ($posCheckoutError instanceof \App\Services\Sales\CheckoutConflictException) {
+                return app(\App\Services\Sales\OrderSubmissionService::class)->conflictResponse($request);
+            }
+            if (! empty($data['pos']) && ($request->expectsJson() || $request->ajax())) {
+                \Log::error('POS checkout failed: '.$posCheckoutError->getMessage());
+
+                return response()->json([
+                    'status' => 'failed',
+                    'message' => 'The order was not saved. Your cart is still here. Retry uses the same checkout.',
+                ], 500);
+            }
+            throw $posCheckoutError;
         }
 
         $biller = Biller::find($request->biller_id);
@@ -1095,21 +1175,17 @@ class SaleController extends Controller
             $message = ' Sale created successfully';
         } elseif (! empty($data['pos'])) {
             $message = 'Sale created successfully';
-            $customerForNotice = $lims_customer_data;
-            $saleForNotice = $lims_sale_data;
-            $mailForNotice = $mail_data;
-            $billerForNotice = $biller;
-            $methodForNotice = $paying_method;
-            $pricesForNotice = $net_unit_price;
-            app()->terminating(function () use ($customerForNotice, $saleForNotice, $mailForNotice, $billerForNotice, $methodForNotice, $pricesForNotice) {
-                try {
-                    $this->sendWhatsappMsg($customerForNotice, $saleForNotice, $mailForNotice, $billerForNotice, $methodForNotice, $pricesForNotice);
-                } catch (\Throwable $e) {
-                    \Log::warning('POS sale notice failed: '.$e->getMessage());
-                }
-            });
         } else {
-            $message = $this->sendWhatsappMsg($lims_customer_data, $lims_sale_data, $mail_data, $biller, $paying_method, $net_unit_price);
+            $message = ' Sale created successfully';
+            try {
+                app(\App\Services\Messaging\OperationalNotices::class)->queue(
+                    'sale-notice-'.$lims_sale_data->id,
+                    'sale_whatsapp',
+                    ['sale_id' => $lims_sale_data->id]
+                );
+            } catch (\Throwable $e) {
+                \Log::warning('Sale notice was not queued: '.$e->getMessage());
+            }
         }
 
         $role = Role::find(Auth::user()->role_id);
@@ -1138,17 +1214,6 @@ class SaleController extends Controller
             }
         }
 
-        if (! empty($data['pos']) && (int) $data['sale_status'] !== 3) {
-            \App\Support\TableBoard::releaseToCashier($lims_sale_data);
-            if (is_array($momoHold) && ! empty($momoHold['pending'])) {
-                $pending = \Cache::get('pos:momo:'.$momoHold['pending']);
-                if (is_array($pending)) {
-                    $pending['sale_id'] = $lims_sale_data->id;
-                    \Cache::put('pos:momo:'.$momoHold['pending'], $pending, now()->addMinutes(30));
-                }
-            }
-        }
-
         if($data['pos'] == 1) {
             if (is_array($momoHold)) {
                 $notice = ! empty($momoHold['failed'])
@@ -1156,6 +1221,9 @@ class SaleController extends Controller
                     : 'Mobile Money was requested. The order stays under Sales as due and in Payments until the phone confirms.';
 
                 return redirect()->route('payment.index')->with(! empty($momoHold['failed']) ? 'not_permitted' : 'message', $notice);
+            }
+            if ($request->expectsJson() || $request->ajax()) {
+                return response()->json(app(\App\Services\Sales\OrderSubmissionService::class)->confirmation($lims_sale_data));
             }
             if ((int) $data['paid_by_id'] === 9) {
                 $placer = Auth::user();
@@ -1298,7 +1366,8 @@ class SaleController extends Controller
     }
 
     /**
-     * Ask Campay to prompt the phone. The cart stays here until the debit is confirmed.
+     * Ask Campay to prompt the phone. The sale is still created only after the debit is confirmed.
+     * The attempt row is saved before Campay is contacted.
      */
     protected function beginPosMomo(Request $request, array $data)
     {
@@ -1310,18 +1379,14 @@ class SaleController extends Controller
         }
         $amount = (int) round($charge);
         if ($amount < 100 || $amount > (int) round($grand) + 1) {
-            return ['failed' => 'Mobile Money needs a whole amount of at least 100 XAF.'];
+            return $this->momoWaitResponse($request, null, 'Mobile Money needs a whole amount of at least 100 XAF.', 'failed');
         }
         $phone = $campay->momoNumber(! empty($data['momo_phone']) ? $data['momo_phone'] : '');
         if (! $phone) {
-            return ['failed' => 'Enter an MTN or Orange Cameroon number for Mobile Money.'];
+            return $this->momoWaitResponse($request, null, 'Enter an MTN or Orange Cameroon number for Mobile Money.', 'failed');
         }
-        $pendingToken = bin2hex(random_bytes(10));
-        $body = $campay->collect($phone, $amount, $pendingToken, 'POS sale');
-        $campayStatus = strtoupper((string) (is_array($body) && isset($body['status']) ? $body['status'] : ''));
-        if (! is_array($body) || empty($body['reference']) || $campayStatus === 'FAILED') {
-            return ['failed' => $campay->collectError($body)];
-        }
+        $orders = app(\App\Services\Sales\OrderSubmissionService::class);
+        $checkoutKey = $orders->keyFrom($request);
         $payload = $data;
         unset($payload['_token'], $payload['momo_verified']);
         $payload['momo_phone'] = $phone;
@@ -1329,8 +1394,74 @@ class SaleController extends Controller
         $payload['paying_amount'] = $amount;
         $payload['paid_by_id'] = 8;
         $payload['pos'] = 1;
-        $payload['momo_token'] = $pendingToken;
+        $payload['checkout_key'] = $checkoutKey;
         $payload['user_id'] = Auth::id();
+        try {
+            $claimed = app(\App\Services\Sales\PaymentAttemptService::class)->claim(
+                $checkoutKey,
+                $orders->hashPos($payload),
+                $amount,
+                $payload
+            );
+        } catch (\App\Services\Sales\CheckoutConflictException $e) {
+            return $orders->conflictResponse($request);
+        }
+        $attempt = $claimed['attempt'];
+        if ($attempt && ! empty($claimed['reuse'])) {
+            if ($attempt->status === 'paid' && $attempt->sale_id) {
+                $paidSale = Sale::find($attempt->sale_id);
+                if ($paidSale) {
+                    return $orders->confirmedResponse($request, $paidSale, true);
+                }
+            }
+            $pendingToken = (string) $attempt->external_reference;
+            $message = $attempt->status === 'unknown'
+                ? 'The Mobile Money result is not confirmed yet. This checkout will not send another prompt until that attempt is reconciled.'
+                : 'A Mobile Money prompt is already in progress. The order is placed when the client approves it on their phone.';
+
+            return $this->momoWaitResponse($request, $pendingToken, $message, 'pending');
+        }
+        $pendingToken = $attempt ? (string) $attempt->external_reference : bin2hex(random_bytes(10));
+        $payload['momo_token'] = $pendingToken;
+        if ($attempt) {
+            $stored = is_array($attempt->request_payload) ? $attempt->request_payload : [];
+            $stored['momo_token'] = $pendingToken;
+            $stored['checkout_key'] = $checkoutKey;
+            $attempt->request_payload = $stored;
+            $attempt->save();
+        }
+        try {
+            $body = $campay->collect($phone, $amount, $pendingToken, 'POS sale');
+        } catch (\Throwable $e) {
+            if ($attempt) {
+                app(\App\Services\Sales\PaymentAttemptService::class)->mark($attempt, 'unknown', null, 'timeout');
+            }
+
+            return $this->momoWaitResponse($request, $pendingToken, 'Mobile Money did not answer. The cart is unchanged and this checkout will not send another prompt until the attempt is reconciled.', 'pending');
+        }
+        $campayStatus = strtoupper((string) (is_array($body) && isset($body['status']) ? $body['status'] : ''));
+        if (! is_array($body) || empty($body['reference'])) {
+            if ($attempt && $campayStatus !== 'FAILED') {
+                app(\App\Services\Sales\PaymentAttemptService::class)->mark($attempt, 'unknown', null, 'no reference');
+
+                return $this->momoWaitResponse($request, $pendingToken, 'Mobile Money did not confirm the prompt. Keep this checkout and retry the status check before sending another.', 'pending');
+            }
+            if ($attempt) {
+                app(\App\Services\Sales\PaymentAttemptService::class)->mark($attempt, 'failed', null, 'declined');
+            }
+
+            return $this->momoWaitResponse($request, null, $campay->collectError($body), 'failed');
+        }
+        if ($campayStatus === 'FAILED') {
+            if ($attempt) {
+                app(\App\Services\Sales\PaymentAttemptService::class)->mark($attempt, 'failed', (string) $body['reference'], 'declined');
+            }
+
+            return $this->momoWaitResponse($request, null, $campay->collectError($body), 'failed');
+        }
+        if ($attempt) {
+            app(\App\Services\Sales\PaymentAttemptService::class)->mark($attempt, 'pending', (string) $body['reference']);
+        }
         \Cache::put('pos:momo:'.$pendingToken, [
             'payload' => $payload,
             'reference' => (string) $body['reference'],
@@ -1340,7 +1471,24 @@ class SaleController extends Controller
             'user_id' => Auth::id(),
         ], now()->addMinutes(30));
 
-        return ['pending' => $pendingToken];
+        return $this->momoWaitResponse($request, $pendingToken, 'A Mobile Money prompt was sent. The order is placed when the client approves it on their phone.', 'pending');
+    }
+
+    protected function momoWaitResponse(Request $request, $token, $message, $status)
+    {
+        if ($request->expectsJson() || $request->ajax()) {
+            return response()->json([
+                'status' => $status,
+                'watch' => $token,
+                'payment_attempt' => $token,
+                'message' => $message,
+            ], $status === 'failed' ? 422 : 202);
+        }
+        if ($status === 'failed' || ! $token) {
+            return back()->with('not_permitted', $message);
+        }
+
+        return redirect()->route('sale.pos')->with('message', $message)->with('momo_watch', $token);
     }
 
     public function posMomoWait($token)
@@ -1384,14 +1532,25 @@ class SaleController extends Controller
                     'url' => $this->posMomoDoneUrl($sale),
                 ]);
             }
+
+            return response()->json(['status' => 'pending']);
         }
         $existing = Payment::where('payment_note', $note)->first();
+        if (! $existing && ! empty($pending['reference']) && \Illuminate\Support\Facades\Schema::hasColumn('payments', 'provider_reference')) {
+            $existing = Payment::where('provider', 'campay')->where('provider_reference', $pending['reference'])->first();
+        }
         if ($existing && $existing->sale_id) {
             $sale = Sale::find($existing->sale_id);
 
             return response()->json([
                 'status' => 'paid',
                 'url' => $sale ? $this->posMomoDoneUrl($sale) : url('sales/gen_invoice/'.$existing->sale_id),
+            ]);
+        }
+        if (empty($pending['reference'])) {
+            return response()->json([
+                'status' => 'pending',
+                'message' => 'Waiting to confirm the Mobile Money prompt.',
             ]);
         }
         $campay = app(\App\Services\CampayCollectService::class);
@@ -1409,17 +1568,11 @@ class SaleController extends Controller
             ]);
         }
         if ($outcome['state'] === 'failed') {
-            if (! empty($pending['sale_id'])) {
-                $failedSale = Sale::find($pending['sale_id']);
-                if ($failedSale) {
-                    \App\Support\TableBoard::releaseToCashier($failedSale);
-                }
-            }
             \Cache::forget('pos:momo:'.$token);
 
             return response()->json([
                 'status' => 'failed',
-                'message' => $campay->payerFailure(isset($outcome['reason']) ? $outcome['reason'] : '', $pending['amount']).' The order is under Sales as due and in Payments.',
+                'message' => $campay->payerFailure(isset($outcome['reason']) ? $outcome['reason'] : '', $pending['amount']),
             ]);
         }
 
@@ -1449,22 +1602,6 @@ class SaleController extends Controller
         if ($outcome['state'] !== 'paid' || empty($outcome['confirmed'])) {
             return null;
         }
-        if (! empty($pending['sale_id'])) {
-            $existingSale = Sale::find($pending['sale_id']);
-            if ($existingSale) {
-                $result = \App\Services\Restaurant\RestaurantPayments::recordGateway(
-                    $existingSale,
-                    $pending['amount'],
-                    $pending['reference'],
-                    isset($pending['user_id']) ? $pending['user_id'] : null
-                );
-                if (in_array($result, ['recorded', 'duplicate', 'paid'], true)) {
-                    return $existingSale->fresh();
-                }
-
-                return null;
-            }
-        }
         if (! \Cache::add('pos_momo_lock:'.$token, 1, now()->addSeconds(60))) {
             return null;
         }
@@ -1491,7 +1628,7 @@ class SaleController extends Controller
         $this->store($request);
         $done = $this->posMomoPending($token);
         $sale = ($done && ! empty($done['sale_id'])) ? Sale::find($done['sale_id']) : null;
-        $paid = $sale && Payment::where('sale_id', $sale->id)->where('payment_note', $note)->exists();
+        $paid = $sale && \App\Services\Restaurant\RestaurantPayments::hasReference($sale->id, $pending['reference']);
         if (! $paid) {
             \Cache::forget('pos_momo_lock:'.$token);
 
@@ -1529,8 +1666,48 @@ class SaleController extends Controller
             return null;
         }
         $pending = \Cache::get('pos:momo:'.$token);
+        if (is_array($pending)) {
+            return $pending;
+        }
+        $attempt = app(\App\Services\Sales\PaymentAttemptService::class)->findByExternal($token);
+        if (! $attempt || ! is_array($attempt->request_payload)) {
+            return null;
+        }
+        $payload = $attempt->request_payload;
 
-        return is_array($pending) ? $pending : null;
+        return [
+            'payload' => $payload,
+            'reference' => (string) $attempt->provider_reference,
+            'phone' => isset($payload['momo_phone']) ? $payload['momo_phone'] : '',
+            'amount' => (int) $attempt->amount,
+            'external' => (string) $attempt->external_reference,
+            'user_id' => isset($payload['user_id']) ? $payload['user_id'] : null,
+            'sale_id' => $attempt->sale_id,
+        ];
+    }
+
+    public function posCheckoutStatus(Request $request, $key)
+    {
+        $orders = app(\App\Services\Sales\OrderSubmissionService::class);
+        $row = $orders->find($key);
+        if (! $row) {
+            return response()->json([
+                'status' => 'unknown',
+                'message' => 'This checkout is not saved yet. You can retry it.',
+            ]);
+        }
+        if ($row->status !== 'committed' || ! $row->sale_id) {
+            return response()->json([
+                'status' => 'pending',
+                'message' => 'This checkout is still being saved.',
+            ]);
+        }
+        $sale = Sale::find($row->sale_id);
+        if (! $sale) {
+            return response()->json(['status' => 'pending']);
+        }
+
+        return response()->json($orders->confirmation($sale, true));
     }
 
     protected function posMomoDoneUrl(Sale $sale)
@@ -1546,7 +1723,7 @@ class SaleController extends Controller
     {
         $reference = isset($data['campay_reference']) ? (string) $data['campay_reference'] : '';
         $note = 'Campay '.$reference;
-        if ($reference === '' || ! Payment::where('sale_id', $sale->id)->where('payment_note', $note)->exists()) {
+        if ($reference === '' || ! \App\Services\Restaurant\RestaurantPayments::hasReference($sale->id, $reference)) {
             return;
         }
         try {
@@ -1563,7 +1740,11 @@ class SaleController extends Controller
         if (! \Cache::add('pos_momo_notified:'.$reference, 1, now()->addDays(14))) {
             return;
         }
-        $this->sendWhatsappMsg($customer, $sale, $mail, $biller, 'Momo', $prices);
+        app(\App\Services\Messaging\OperationalNotices::class)->queue(
+            'sale-notice-'.$sale->id,
+            'sale_whatsapp',
+            ['sale_id' => $sale->id]
+        );
         if ($customer && $customer->email) {
             try {
                 Mail::send('mail.sale_details', $mail, function ($message) use ($mail) {
@@ -1578,7 +1759,7 @@ class SaleController extends Controller
         );
     }
 
-    public function sendWhatsappMsg($lims_customer_data, $lims_sale_data, $mail_data, $biller, $paying_method, $net_unit_price){
+    public function sendWhatsappMsg($lims_customer_data, $lims_sale_data, $mail_data, $biller, $paying_method, $net_unit_price, $strict = false){
         if (strcasecmp((string) $paying_method, 'Deposit') === 0) {
             \App\Support\PaymentNotice::send(
                 $lims_customer_data,
@@ -1673,6 +1854,9 @@ class SaleController extends Controller
             }
         }
         catch(\Exception $e){
+            if ($strict) {
+                throw $e;
+            }
             $message = 'Sale created successfully. Please setup your whatsapp setting.';
         }
 

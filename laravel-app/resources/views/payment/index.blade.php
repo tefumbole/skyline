@@ -16,7 +16,7 @@
         <table id="role-table" class="table">
             <thead>
             <tr>
-                <th>Select</th>
+                <th class="not-exported">Select</th>
                 <th>Vendor Nane</th>
                 <th>Vendor Phone</th>
                 <th>Order Id</th>
@@ -24,7 +24,7 @@
                 <th>Status</th>
                 <th>{{trans('file.Date')}}</th>
                 @if(auth()->user()->hasFullAdminAccess())
-                    <th>{{trans('file.Action')}}</th>
+                    <th class="not-exported">{{trans('file.Action')}}</th>
                 @endif
             </tr>
             </thead>

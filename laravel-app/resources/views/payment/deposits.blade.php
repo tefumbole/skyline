@@ -96,12 +96,12 @@
                             @endphp
                             <tr>
                                 <td><input type="checkbox" class="deposits-line" name="ids[]" value="{{ $deposit->id }}"></td>
-                                <td class="pay-time">@if($deposit->created_at){{ $deposit->created_at->format('M j, H:i') }}@endif</td>
+                                <td class="pay-time" data-sort="{{ $deposit->created_at ? $deposit->created_at->format('Y-m-d H:i:s') : '' }}">@if($deposit->created_at){{ $deposit->created_at->format('M j, H:i') }}@endif</td>
                                 <td class="pay-client"><span>{{ $clientName }}</span></td>
                                 <td class="pay-phone">{{ $clientPhone !== '' ? $clientPhone : '—' }}</td>
-                                <td class="pay-amt">{{ number_format($paid, 0, '.', ' ') }} XAF</td>
-                                <td class="pay-amt">{{ number_format($received, 0, '.', ' ') }} XAF</td>
-                                <td class="pay-amt pay-amt-soft">{{ number_format($charges, 0, '.', ' ') }} XAF</td>
+                                <td class="pay-amt" data-sort="{{ $paid }}">{{ number_format($paid, 0, '.', ' ') }} XAF</td>
+                                <td class="pay-amt" data-sort="{{ $received }}">{{ number_format($received, 0, '.', ' ') }} XAF</td>
+                                <td class="pay-amt pay-amt-soft" data-sort="{{ $charges }}">{{ number_format($charges, 0, '.', ' ') }} XAF</td>
                                 <td class="pay-method-name">{{ $methodLabel }}</td>
                                 <td>
                                     <span class="pay-pill pay-pill-{{ $tone }}">{{ $statusLabel }}</span>

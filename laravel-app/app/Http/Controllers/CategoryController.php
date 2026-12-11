@@ -29,12 +29,11 @@ class CategoryController extends Controller
 
     public function categoryData(Request $request)
     {
-        $columns = array(
-            0 =>'id',
-            2 =>'name',
-            3=> 'parent_id',
-            4=> 'is_active',
-        );
+        list($orderExpr, $dir) = \App\Support\ListSort::pair($request, array(
+            2 => 'categories.name',
+            3 => '(select parents.name from categories as parents where parents.id = categories.parent_id)',
+        ), 'categories.name');
+        $order = $orderExpr.' '.$dir;
 
         $totalData = Category::where('is_active', true)->count();
         $totalFiltered = $totalData;
@@ -44,13 +43,11 @@ class CategoryController extends Controller
         else
             $limit = $totalData;
         $start = $request->input('start');
-        $order = $columns[$request->input('order.0.column')];
-        $dir = $request->input('order.0.dir');
         if(empty($request->input('search.value')))
             $categories = Category::offset($start)
                         ->where('is_active', true)
                         ->limit($limit)
-                        ->orderBy($order,$dir)
+                        ->orderByRaw($order)
                         ->get();
         else
         {
@@ -60,7 +57,7 @@ class CategoryController extends Controller
                             ['is_active', true]
                         ])->offset($start)
                         ->limit($limit)
-                        ->orderBy($order,$dir)->get();
+                        ->orderByRaw($order)->get();
 
             $totalFiltered = Category::where([
                             ['name','LIKE',"%{$search}%"],

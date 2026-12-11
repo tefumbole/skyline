@@ -255,12 +255,17 @@ class BookingController extends Controller
 
     public function saleData(Request $request)
     {
-        $columns = array(
-            1 => 'created_at',
-            2 => 'reference_no',
-            7 => 'grand_total',
-            8 => 'paid_amount',
-        );
+        list($order, $dir) = \App\Support\ListSort::pair($request, array(
+            1 => 'bookings.created_at',
+            2 => 'bookings.reference_no',
+            3 => '(select name from billers where billers.id = bookings.biller_id)',
+            4 => '(select name from customers where customers.id = bookings.customer_id)',
+            5 => 'bookings.booking_status',
+            6 => 'bookings.payment_status',
+            7 => 'bookings.grand_total',
+            8 => 'bookings.paid_amount',
+            9 => '(bookings.grand_total - bookings.paid_amount)',
+        ), 'bookings.created_at');
 
         $warehouse_id = $request->input('warehouse_id');
 
@@ -280,8 +285,6 @@ class BookingController extends Controller
         else
             $limit = $totalData;
         $start = $request->input('start');
-        $order = 'sales.'.$columns[$request->input('order.0.column')];
-        $dir = $request->input('order.0.dir');
         if(empty($request->input('search.value'))) {
             if(Auth::user()->role_id > 2 && config('staff_access') == 'own') {
                 $sales = Booking::with('biller', 'customer', 'warehouse', 'user', 'contract')
@@ -290,7 +293,7 @@ class BookingController extends Controller
                     ->whereDate('created_at', '<=', $request->input('ending_date'))
                     ->offset($start)
                     ->limit($limit)
-                    ->orderBy('created_at', $dir)
+                    ->orderByRaw($order.' '.$dir)
                     ->get();
             } elseif($warehouse_id != 0) {
 
@@ -300,7 +303,7 @@ class BookingController extends Controller
                     ->whereDate('created_at', '<=' ,$request->input('ending_date'))
                     ->offset($start)
                     ->limit($limit)
-                    ->orderBy('created_at', $dir)
+                    ->orderByRaw($order.' '.$dir)
                     ->get();
 
             } else {
@@ -309,7 +312,7 @@ class BookingController extends Controller
                     ->whereDate('created_at', '<=' ,$request->input('ending_date'))
                     ->offset($start)
                     ->limit($limit)
-                    ->orderBy('created_at', $dir)
+                    ->orderByRaw($order.' '.$dir)
                     ->get();
             }
         }
@@ -341,7 +344,7 @@ class BookingController extends Controller
                     ])
                     ->offset($start)
                     ->limit($limit)
-                    ->orderBy('created_at', $dir)->get();
+                    ->orderByRaw($order.' '.$dir)->get();
 
                 $totalFiltered = Booking::
                 join('customers', 'bookings.customer_id', '=', 'customers.id')
@@ -379,7 +382,7 @@ class BookingController extends Controller
                     ->orwhere('billers.name', 'LIKE', "%{$search}%")
                     ->offset($start)
                     ->limit($limit)
-                    ->orderBy('created_at', $dir)
+                    ->orderByRaw($order.' '.$dir)
                     ->get();
                 $totalFiltered = Booking::
                 join('customers', 'bookings.customer_id', '=', 'customers.id')
@@ -518,12 +521,17 @@ class BookingController extends Controller
 
     public function saleDataOnline(Request $request)
     {
-        $columns = array(
-            1 => 'created_at',
-            2 => 'reference_no',
-            7 => 'grand_total',
-            8 => 'paid_amount',
-        );
+        list($order, $dir) = \App\Support\ListSort::pair($request, array(
+            1 => 'bookings.created_at',
+            2 => 'bookings.reference_no',
+            3 => '(select name from billers where billers.id = bookings.biller_id)',
+            4 => '(select name from customers where customers.id = bookings.customer_id)',
+            5 => 'bookings.booking_status',
+            6 => 'bookings.payment_status',
+            7 => 'bookings.grand_total',
+            8 => 'bookings.paid_amount',
+            9 => '(bookings.grand_total - bookings.paid_amount)',
+        ), 'bookings.created_at');
 
         $warehouse_id = $request->input('warehouse_id');
         if ($request->input('pending_only')) {
@@ -549,8 +557,6 @@ class BookingController extends Controller
         else
             $limit = $totalData;
         $start = $request->input('start');
-        $order = 'sales.'.$columns[$request->input('order.0.column')];
-        $dir = $request->input('order.0.dir');
         if(empty($request->input('search.value'))) {
             if(Auth::user()->role_id > 2 && config('staff_access') == 'own') {
                 $sales = Booking::with('biller', 'customer', 'warehouse', 'user', 'contract')
@@ -560,7 +566,7 @@ class BookingController extends Controller
                     ->whereDate('created_at', '<=', $request->input('ending_date'))
                     ->offset($start)
                     ->limit($limit)
-                    ->orderBy('created_at', $dir)
+                    ->orderByRaw($order.' '.$dir)
                     ->get();
             } elseif($warehouse_id != 0) {
 
@@ -571,7 +577,7 @@ class BookingController extends Controller
                     ->whereDate('created_at', '<=' ,$request->input('ending_date'))
                     ->offset($start)
                     ->limit($limit)
-                    ->orderBy('created_at', $dir)
+                    ->orderByRaw($order.' '.$dir)
                     ->get();
 
             } else {
@@ -581,7 +587,7 @@ class BookingController extends Controller
                     ->whereDate('created_at', '<=' ,$request->input('ending_date'))
                     ->offset($start)
                     ->limit($limit)
-                    ->orderBy('created_at', $dir)
+                    ->orderByRaw($order.' '.$dir)
                     ->get();
             }
         }
@@ -614,7 +620,7 @@ class BookingController extends Controller
                     ])
                     ->offset($start)
                     ->limit($limit)
-                    ->orderBy('created_at', $dir)->get();
+                    ->orderByRaw($order.' '.$dir)->get();
 
                 $totalFiltered = Booking::
                 join('customers', 'bookings.customer_id', '=', 'customers.id')
@@ -654,7 +660,7 @@ class BookingController extends Controller
                     ->orwhere('billers.name', 'LIKE', "%{$search}%")
                     ->offset($start)
                     ->limit($limit)
-                    ->orderBy('created_at', $dir)
+                    ->orderByRaw($order.' '.$dir)
                     ->get();
                 $totalFiltered = Booking::
                 join('customers', 'bookings.customer_id', '=', 'customers.id')

@@ -41,6 +41,16 @@ return [
             'retry_after' => 90,
         ],
 
+        // Operational order and kitchen notices. Not the whatsapp queue and not the sync default.
+        // Worker (do not add the whatsapp queue): 
+        // sudo -u www-data env HOME=/tmp php7.4 artisan queue:work operations --queue=operations --sleep=1 --tries=3 --timeout=25
+        'operations' => [
+            'driver' => 'database',
+            'table' => 'jobs',
+            'queue' => 'operations',
+            'retry_after' => 90,
+        ],
+
         'beanstalkd' => [
             'driver' => 'beanstalkd',
             'host' => 'localhost',

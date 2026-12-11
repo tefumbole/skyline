@@ -10,16 +10,21 @@ use App\OrderReview;
 use App\Product;
 use App\Product_Sale;
 use App\Product_Warehouse;
+use App\OrderSubmission;
 use App\RestaurantOrder;
 use App\RestaurantOrderEvent;
 use App\RestaurantOrderItem;
 use App\RestaurantTable;
 use App\Sale;
+use App\Services\Messaging\OperationalNotices;
+use App\Services\Sales\CheckoutConflictException;
+use App\Services\Sales\OrderSubmissionService;
 use App\Support\Money;
 use App\Unit;
 use App\User;
 use App\Warehouse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 class RestaurantOrderService
@@ -100,24 +105,52 @@ class RestaurantOrderService
         }
 
         $this->event($order, null, 'placed', $order->placed_by_user_id, 'Order '.$sale->reference_no.' from '.$order->source);
-        $orderId = $order->id;
-        app()->terminating(function () use ($orderId) {
-            $fresh = RestaurantOrder::find($orderId);
-            if ($fresh) {
-                app(self::class)->notifyReceived($fresh);
-            }
-        });
+        $this->notifyReceived($order);
 
         return $order;
     }
 
     public function placePublic(array $input)
     {
+        try {
+            return DB::transaction(function () use ($input) {
+                return $this->writePublicOrder($input);
+            });
+        } catch (\Illuminate\Database\QueryException $e) {
+            $orders = app(OrderSubmissionService::class);
+            if (! $orders->duplicateKey($e)) {
+                throw $e;
+            }
+            $token = isset($input['checkout_token']) ? (string) $input['checkout_token'] : '';
+            $sale = $orders->replaySale($token, $orders->hashPublic($input));
+            if ($sale) {
+                return $sale;
+            }
+            throw $e;
+        }
+    }
+
+    protected function writePublicOrder(array $input)
+    {
         $token = isset($input['checkout_token']) ? (string) $input['checkout_token'] : '';
-        if ($token !== '') {
-            $existing = RestaurantOrder::where('checkout_token', $token)->first();
-            if ($existing) {
+        $submissions = app(OrderSubmissionService::class);
+        $hash = $submissions->hashPublic($input);
+        if ($token !== '' && Schema::hasTable('order_submissions')) {
+            $existing = OrderSubmission::where('cloud_tenant_id', $submissions->tenantId())
+                ->where('idempotency_key', $token)
+                ->lockForUpdate()
+                ->first();
+            if ($existing && $existing->sale_id) {
+                if (! hash_equals((string) $existing->payload_hash, (string) $hash)) {
+                    throw new CheckoutConflictException('This checkout was already used for a different order.');
+                }
+
                 return Sale::find($existing->sale_id);
+            }
+        } elseif ($token !== '') {
+            $existingOrder = RestaurantOrder::where('checkout_token', $token)->first();
+            if ($existingOrder) {
+                return Sale::find($existingOrder->sale_id);
             }
         }
 
@@ -233,30 +266,50 @@ class RestaurantOrderService
             'item_comment' => $comments,
         ]);
         $this->attachFromRequest($sale, $fake);
+        if ($token !== '' && Schema::hasTable('order_submissions')) {
+            $claimed = OrderSubmission::where('cloud_tenant_id', $submissions->tenantId())
+                ->where('idempotency_key', $token)
+                ->first();
+            if (! $claimed) {
+                $claimed = new OrderSubmission();
+                $claimed->cloud_tenant_id = $submissions->tenantId();
+                $claimed->idempotency_key = $token;
+            }
+            $claimed->payload_hash = $hash;
+            $claimed->sale_id = $sale->id;
+            $claimed->status = 'committed';
+            $claimed->save();
+        }
 
         return $sale->fresh();
     }
 
     public function accept(RestaurantOrderItem $item, User $user, $minutes)
     {
-        $this->assertStatus($item, 'awaiting', 'preparing');
         $minutes = is_numeric($minutes) ? (int) $minutes : 0;
         if ($minutes < 1 || $minutes > 240) {
             throw new \InvalidArgumentException('Enter how long the meal will take, between 1 and 240 minutes.');
         }
-        $item->status = 'preparing';
-        $item->accepted_by = $user->id;
-        $item->accepted_at = now();
-        $item->estimate_minutes = $minutes;
-        if (! $item->original_estimate_minutes) {
-            $item->original_estimate_minutes = $minutes;
-        }
-        $item->expected_ready_at = now()->addMinutes($minutes);
-        $item->save();
-        $this->event($item->order, $item, 'accepted', $user->id, $minutes.' min');
-        $this->applied[$item->id] = true;
+        $now = now();
 
-        return $item;
+        return DB::transaction(function () use ($item, $user, $minutes, $now) {
+            $updated = RestaurantOrderItem::where('id', $item->id)->where('status', 'awaiting')->update([
+                'status' => 'preparing',
+                'accepted_by' => $user->id,
+                'accepted_at' => $now,
+                'estimate_minutes' => $minutes,
+                'original_estimate_minutes' => $minutes,
+                'expected_ready_at' => $now->copy()->addMinutes($minutes),
+            ]);
+            $fresh = RestaurantOrderItem::find($item->id);
+            $this->applied[$item->id] = $updated === 1;
+            if ($updated !== 1 || ! $fresh) {
+                return $fresh ?: $item;
+            }
+            $this->event($fresh->order, $fresh, 'accepted', $user->id, $minutes.' min');
+
+            return $fresh;
+        });
     }
 
     public function reviseEstimate(RestaurantOrderItem $item, User $user, $minutes)
@@ -281,32 +334,44 @@ class RestaurantOrderService
 
     public function markReady(RestaurantOrderItem $item, User $user)
     {
-        $this->assertStatus($item, 'preparing', 'ready');
-        $item->status = 'ready';
-        $item->ready_by = $user->id;
-        $item->ready_at = now();
-        $item->save();
-        $this->event($item->order, $item, 'ready', $user->id, null);
-        $this->applied[$item->id] = true;
+        return DB::transaction(function () use ($item, $user) {
+            $updated = RestaurantOrderItem::where('id', $item->id)->where('status', 'preparing')->update([
+                'status' => 'ready',
+                'ready_by' => $user->id,
+                'ready_at' => now(),
+            ]);
+            $fresh = RestaurantOrderItem::find($item->id);
+            $this->applied[$item->id] = $updated === 1;
+            if ($updated !== 1 || ! $fresh) {
+                return $fresh ?: $item;
+            }
+            $this->event($fresh->order, $fresh, 'ready', $user->id, null);
 
-        return $item;
+            return $fresh;
+        });
     }
 
     public function deliver(RestaurantOrderItem $item, User $user)
     {
-        $this->assertStatus($item, 'ready', 'delivered');
-        $item->status = 'delivered';
-        $item->delivered_by = $user->id;
-        $item->delivered_at = now();
-        $item->save();
-        $order = $item->order()->with('items', 'sale.customer')->first();
-        $this->event($order, $item, 'delivered', $user->id, null);
-        if ($order && $order->isFulfilled()) {
-            $this->sendDeliveredNotice($order);
-        }
-        $this->applied[$item->id] = true;
+        return DB::transaction(function () use ($item, $user) {
+            $updated = RestaurantOrderItem::where('id', $item->id)->where('status', 'ready')->update([
+                'status' => 'delivered',
+                'delivered_by' => $user->id,
+                'delivered_at' => now(),
+            ]);
+            $fresh = RestaurantOrderItem::find($item->id);
+            $this->applied[$item->id] = $updated === 1;
+            if ($updated !== 1 || ! $fresh) {
+                return $fresh ?: $item;
+            }
+            $order = $fresh->order()->with('items', 'sale.customer')->first();
+            $this->event($order, $fresh, 'delivered', $user->id, null);
+            if ($order && $order->isFulfilled()) {
+                $this->sendDeliveredNotice($order);
+            }
 
-        return $item;
+            return $fresh;
+        });
     }
 
     /**
@@ -635,14 +700,11 @@ class RestaurantOrderService
                 $message .= "\n\n*TRACK ORDER*\n".$order->trackUrl();
             }
             $phone = (string) $customer->phone_number;
-            app()->terminating(function () use ($phone, $message) {
-                try {
-                    app(\App\Services\Messaging\NotificationRouter::class)
-                        ->sendWhatsAppTextWithLink($phone, $message);
-                } catch (\Throwable $e) {
-                    \Log::warning('restaurant notify: '.$e->getMessage());
-                }
-            });
+            app(OperationalNotices::class)->queue(
+                'order-'.$order->id.'-'.substr(sha1($message), 0, 40),
+                'whatsapp_text',
+                ['phone' => $phone, 'message' => $message]
+            );
         } catch (\Throwable $e) {
             \Log::warning('restaurant notify: '.$e->getMessage());
         }
@@ -954,9 +1016,13 @@ class RestaurantOrderService
 
     protected function applyQty(Product $product, $quantity, $warehouseId)
     {
+        $locked = Product::where('id', $product->id)->lockForUpdate()->first();
+        if ($locked) {
+            $product = $locked;
+        }
         $product->qty = (float) $product->qty - (float) $quantity;
         $product->save();
-        $bin = Product_Warehouse::where('product_id', $product->id)->where('warehouse_id', $warehouseId)->first();
+        $bin = Product_Warehouse::where('product_id', $product->id)->where('warehouse_id', $warehouseId)->lockForUpdate()->first();
         if ($bin) {
             $bin->qty = (float) $bin->qty - (float) $quantity;
             if ($bin->qty < 0) {
@@ -975,7 +1041,7 @@ class RestaurantOrderService
         return [
             'id' => (int) $item->id,
             'status' => (string) $item->status,
-            'lane' => (string) ($item->lane ?: RestaurantAccess::itemStation($item)),
+            'lane' => (string) ($item->lane ?: \App\Services\Restaurant\RestaurantAccess::itemStation($item)),
             'name' => (string) $item->product_name,
             'qty' => $item->qty,
             'reference' => $sale ? (string) $sale->reference_no : '',

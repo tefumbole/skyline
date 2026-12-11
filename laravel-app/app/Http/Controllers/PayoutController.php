@@ -1350,13 +1350,19 @@ class PayoutController extends Controller
         if ($confirmed !== true) {
             $posted = preg_replace('/\D/', '', (string) $request->input('payout_otp', ''));
             if ($posted === '') {
-                $issued = \App\Support\PayoutOtp::issue($request, $requesterPhone);
-                if ($issued !== true) {
+                $parts = array();
+                foreach ($lines as $line) {
+                    $parts[] = $line['phone'].'|'.$line['amount'];
+                }
+                $issued = \App\Support\PayoutOtp::issue($request, $requesterPhone, $note.'|'.implode(',', $parts));
+                if ($issued !== true && $issued !== 'kept') {
                     return back()->withInput()->with('not_permitted', $issued);
                 }
                 $this->holdPayoutDraft($request);
 
-                return back()->withInput()->with('message', 'A confirmation code was sent to your WhatsApp. Enter it and submit again.');
+                return back()->withInput()->with('message', $issued === 'kept'
+                    ? 'Use the code already sent to your WhatsApp. Enter it and submit again.'
+                    : 'A confirmation code was sent to your WhatsApp. Enter it and submit again.');
             }
 
             return back()->withInput()->with('not_permitted', $confirmed);
@@ -2043,6 +2049,9 @@ class PayoutController extends Controller
             return response()->json(['ok' => false, 'message' => 'Add a WhatsApp number on your account before sending money. Nothing was paid.'], 422);
         }
         $issued = \App\Support\PayoutOtp::issue($request, $phone);
+        if ($issued === 'kept') {
+            return response()->json(['ok' => true, 'message' => 'Use the code already sent to your WhatsApp. This payment does not get another code for 5 minutes.']);
+        }
         if ($issued !== true) {
             return response()->json(['ok' => false, 'message' => $issued], 422);
         }

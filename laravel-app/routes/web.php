@@ -1112,6 +1112,7 @@ Route::group(['middleware' => ['auth', 'active', 'intern.compliance']], function
 	Route::get('sales/product_sale/{id}','SaleController@productSaleData');
 	Route::post('importsale', 'SaleController@importSale')->name('sale.import');
 	Route::get('pos', 'SaleController@posSale')->name('sale.pos');
+	Route::get('pos/checkout/{key}', 'SaleController@posCheckoutStatus')->where('key', '[A-Za-z0-9_.:-]{8,80}')->name('pos.checkout.status');
 	Route::get('sales/lims_product_search', 'SaleController@limsProductSearch')->name('product_sale.search');
 	Route::get('sales/pos_product_suggest', 'SaleController@posProductSuggest')->name('sale.pos.product.suggest');
 	Route::get('sales/getcustomergroup/{id}', 'SaleController@getCustomerGroup')->name('sale.getcustomergroup');

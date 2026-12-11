@@ -34,12 +34,12 @@
     <p class="perm-kicker">Settings</p>
     <h1>{{ $lims_role_data->name }}</h1>
     <p class="perm-lead">These are the side menu items. Tick a gold header to give that whole menu, or tick the items under it.</p>
-    {!! Form::open(['route' => 'role.setPermission', 'method' => 'post']) !!}
+                    {!! Form::open(['route' => 'role.setPermission', 'method' => 'post']) !!}
     <input type="hidden" name="role_id" value="{{ $lims_role_data->id }}">
     <div class="perm-toolbar">
         <label><input type="checkbox" id="perm-all"> All menus</label>
         <span>{{ count(\App\Support\RolePermissionMenu::sections()) }} menus</span>
-    </div>
+						            	</div>
     @foreach(\App\Support\RolePermissionMenu::sections() as $index => $section)
         <article class="perm-card" id="perm-{{ $index }}">
             <div class="perm-head">
@@ -47,7 +47,7 @@
                     <input type="checkbox" class="section-toggle" name="section_all[]" value="{{ $index }}" data-section="perm-{{ $index }}">
                     {{ $section['title'] }}
                 </label>
-            </div>
+                                            </div>
             <div class="perm-items">
                 @foreach($section['items'] as $item)
                     @php $on = in_array($item['name'], $all_permission, true); @endphp
@@ -55,17 +55,17 @@
                         <input class="perm" type="checkbox" name="{{ $item['name'] }}" value="1" {{ $on ? 'checked' : '' }}>
                         {{ $item['label'] }}
                     </label>
-                @endforeach
-            </div>
+                                        @endforeach
+                                        </div>
         </article>
-    @endforeach
+                                        @endforeach
     <div class="perm-save">
         <input type="submit" value="{{ trans('file.submit') }}">
-    </div>
-    {!! Form::close() !!}
+                    </div>
+                    {!! Form::close() !!}
 </section>
 <script>
-    $("ul#setting").siblings('a').attr('aria-expanded','true');
+	$("ul#setting").siblings('a').attr('aria-expanded','true');
     $("ul#setting").addClass("show");
     $("ul#setting #role-menu").addClass("active");
 
@@ -90,6 +90,6 @@
         $('.perm, .section-toggle').prop('checked', on);
         $('.perm-card').each(function () { paint($(this)); });
         $('#perm-all').prop('checked', on);
-    });
+	});
 </script>
 @endsection

@@ -57,17 +57,17 @@ class ProductController extends Controller
 
     public function productData(Request $request)
     {
-        $columns = array(
-            2 => 'name',
-            3 => 'code',
-            4 => 'brand_id',
-            5 => 'category_id',
-            6 => 'qty',
-            7 => 'unit_id',
-            8 => 'price',
-            9 => 'cost',
-            10 => 'stock_worth'
-        );
+        list($orderExpr, $dir) = \App\Support\ListSort::pair($request, array(
+            2 => 'products.name',
+            3 => 'products.code',
+            4 => '(select title from brands where brands.id = products.brand_id)',
+            5 => '(select name from categories where categories.id = products.category_id)',
+            6 => 'products.qty',
+            7 => '(select unit_name from units where units.id = products.unit_id)',
+            8 => 'products.price',
+            9 => 'products.cost',
+        ), 'products.name');
+        $order = $orderExpr.' '.$dir;
 
         $vendor_id = null;
         if (Auth::user()->role_id == 12) {
@@ -91,8 +91,6 @@ class ProductController extends Controller
         else
             $limit = $totalData;
         $start = $request->input('start');
-        $order = 'products.'.$columns[$request->input('order.0.column')];
-        $dir = $request->input('order.0.dir');
         if(empty($request->input('search.value'))){
             if($vendor_id == null) {
                 $products = Product::with('category', 'brand', 'unit')->offset($start)
@@ -101,7 +99,7 @@ class ProductController extends Controller
                         $query->whereIn('category_id', $categoryIds);
                     })
                     ->limit($limit)
-                    ->orderBy($order, $dir)
+                    ->orderByRaw($order)
                     ->get();
             } else {
                 $products = Product::with('category', 'brand', 'unit')->offset($start)
@@ -111,7 +109,7 @@ class ProductController extends Controller
                         $query->whereIn('category_id', $categoryIds);
                     })
                     ->limit($limit)
-                    ->orderBy($order, $dir)
+                    ->orderByRaw($order)
                     ->get();
             }
         }
@@ -147,7 +145,7 @@ class ProductController extends Controller
                     ])
                     ->offset($start)
                     ->limit($limit)
-                    ->orderBy($order, $dir)->get();
+                    ->orderByRaw($order)->get();
             } else {
 
                 $products = $products->where([
@@ -174,7 +172,7 @@ class ProductController extends Controller
                     ])
                     ->offset($start)
                     ->limit($limit)
-                    ->orderBy($order, $dir)->get();
+                    ->orderByRaw($order)->get();
             }
 
 
@@ -468,17 +466,17 @@ class ProductController extends Controller
 
     public function productDataVendor(Request $request)
     {
-        $columns = array(
-            2 => 'name',
-            3 => 'code',
-            4 => 'brand_id',
-            5 => 'category_id',
-            6 => 'qty',
-            7 => 'unit_id',
-            8 => 'price',
-            9 => 'cost',
-            10 => 'stock_worth'
-        );
+        list($orderExpr, $dir) = \App\Support\ListSort::pair($request, array(
+            2 => 'products.name',
+            3 => 'products.code',
+            4 => '(select title from brands where brands.id = products.brand_id)',
+            5 => '(select name from categories where categories.id = products.category_id)',
+            6 => 'products.qty',
+            7 => '(select unit_name from units where units.id = products.unit_id)',
+            8 => 'products.price',
+            9 => 'products.cost',
+        ), 'products.name');
+        $order = $orderExpr.' '.$dir;
 
         $vendor_id = $request->id;
 
@@ -495,21 +493,19 @@ class ProductController extends Controller
         else
             $limit = $totalData;
         $start = $request->input('start');
-        $order = 'products.'.$columns[$request->input('order.0.column')];
-        $dir = $request->input('order.0.dir');
         if(empty($request->input('search.value'))){
             if($vendor_id == null) {
                 $products = Product::with('category', 'brand', 'unit')->offset($start)
                     ->where('is_active', true)
                     ->limit($limit)
-                    ->orderBy($order, $dir)
+                    ->orderByRaw($order)
                     ->get();
             } else {
                 $products = Product::with('category', 'brand', 'unit')->offset($start)
                     ->where('is_active', true)
                     ->where('vendor_id', $vendor_id)
                     ->limit($limit)
-                    ->orderBy($order, $dir)
+                    ->orderByRaw($order)
                     ->get();
             }
         }
@@ -542,7 +538,7 @@ class ProductController extends Controller
                     ])
                     ->offset($start)
                     ->limit($limit)
-                    ->orderBy($order, $dir)->get();
+                    ->orderByRaw($order)->get();
             } else {
 
                 $products = $products->where([
@@ -569,7 +565,7 @@ class ProductController extends Controller
                     ])
                     ->offset($start)
                     ->limit($limit)
-                    ->orderBy($order, $dir)->get();
+                    ->orderByRaw($order)->get();
             }
 
 

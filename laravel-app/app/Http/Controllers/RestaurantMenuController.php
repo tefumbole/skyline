@@ -37,7 +37,9 @@ class RestaurantMenuController extends Controller
         }
         $tables = RestaurantTable::where('is_active', 1)->orderBy('name')->get();
         $token = bin2hex(random_bytes(16));
-        $photos = \App\GalleryItem::published()->where('board', 'menu')->where('type', 'image')->ordered()->get();
+        $photos = \Illuminate\Support\Facades\Schema::hasTable('gallery_items')
+            ? \App\GalleryItem::published()->where('board', 'menu')->where('type', 'image')->ordered()->get()
+            : collect();
 
         return view('restaurant.menu', compact('sections', 'tables', 'token', 'photos'));
     }

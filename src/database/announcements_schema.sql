@@ -49,6 +49,7 @@ create table if not exists announcement_templates (
   header_html text,
   body_html text,
   created_at timestamptz default now()
+  
 );
 
 create index if not exists idx_announcements_status on announcements(status);

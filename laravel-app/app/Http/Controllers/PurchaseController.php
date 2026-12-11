@@ -63,12 +63,16 @@ class PurchaseController extends Controller
 
     public function purchaseData(Request $request)
     {
-        $columns = array(
-            1 => 'created_at',
-            2 => 'reference_no',
-            5 => 'grand_total',
-            6 => 'paid_amount',
-        );
+        list($order, $dir) = \App\Support\ListSort::pair($request, array(
+            1 => 'purchases.created_at',
+            2 => 'purchases.reference_no',
+            3 => '(select name from suppliers where suppliers.id = purchases.supplier_id)',
+            4 => 'purchases.status',
+            5 => 'purchases.grand_total',
+            6 => 'purchases.paid_amount',
+            7 => '(purchases.grand_total - purchases.paid_amount)',
+            8 => 'purchases.payment_status',
+        ), 'purchases.created_at');
 
         $warehouse_id = $request->input('warehouse_id');
         if(Auth::user()->role_id > 2 && config('staff_access') == 'own')
@@ -88,8 +92,6 @@ class PurchaseController extends Controller
         else
             $limit = $totalData;
         $start = $request->input('start');
-        $order = $columns[$request->input('order.0.column')];
-        $dir = $request->input('order.0.dir');
         if(empty($request->input('search.value'))) {
             if(Auth::user()->role_id > 2 && config('staff_access') == 'own')
                 $purchases = Purchase::with('supplier', 'warehouse')->offset($start)
@@ -97,7 +99,7 @@ class PurchaseController extends Controller
                             ->whereDate('created_at', '>=' ,$request->input('starting_date'))
                             ->whereDate('created_at', '<=' ,$request->input('ending_date'))
                             ->limit($limit)
-                            ->orderBy($order, $dir)
+                            ->orderByRaw($order.' '.$dir)
                             ->get();
             elseif($warehouse_id != 0)
                 $purchases = Purchase::with('supplier', 'warehouse')->offset($start)
@@ -105,14 +107,14 @@ class PurchaseController extends Controller
                             ->whereDate('created_at', '>=' ,$request->input('starting_date'))
                             ->whereDate('created_at', '<=' ,$request->input('ending_date'))
                             ->limit($limit)
-                            ->orderBy($order, $dir)
+                            ->orderByRaw($order.' '.$dir)
                             ->get();
             else
                 $purchases = Purchase::with('supplier', 'warehouse')->offset($start)
                             ->whereDate('created_at', '>=' ,$request->input('starting_date'))
                             ->whereDate('created_at', '<=' ,$request->input('ending_date'))
                             ->limit($limit)
-                            ->orderBy($order, $dir)
+                            ->orderByRaw($order.' '.$dir)
                             ->get();
         }
         else
@@ -134,7 +136,7 @@ class PurchaseController extends Controller
                             ])
                             ->offset($start)
                             ->limit($limit)
-                            ->orderBy($order,$dir)->get();
+                            ->orderByRaw($order.' '.$dir)->get();
 
                 $totalFiltered = Purchase::
                             leftJoin('suppliers', 'purchases.supplier_id', '=', 'suppliers.id')
@@ -159,7 +161,7 @@ class PurchaseController extends Controller
                             ->orwhere('suppliers.name', 'LIKE', "%{$search}%")
                             ->offset($start)
                             ->limit($limit)
-                            ->orderBy($order,$dir)
+                            ->orderByRaw($order.' '.$dir)
                             ->get();
 
                 $totalFiltered = Purchase::

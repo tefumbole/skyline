@@ -588,7 +588,7 @@
             'columnDefs': [
                 {
                     "orderable": false,
-                    'targets': [0, 3, 4, 7, 8,9]
+                    'targets': [0, 9]
                 },
                 {
                     'render': function(data, type, row, meta){

@@ -5,15 +5,22 @@ namespace Tests\Feature;
 use App\Category;
 use App\CustomerGroup;
 use App\Biller;
+use App\Jobs\SendOperationalNotification;
+use App\NotificationOutboxEntry;
 use App\Payment;
+use App\PaymentAttempt;
 use App\Product;
 use App\Product_Sale;
 use App\Product_Warehouse;
 use App\RestaurantOrder;
 use App\RestaurantOrderItem;
 use App\Sale;
+use App\Services\Messaging\NotificationRouter;
+use App\Services\Messaging\OperationalNotices;
 use App\Services\Restaurant\RestaurantOrderService;
 use App\Services\Restaurant\RestaurantPayments;
+use App\Services\Sales\CheckoutConflictException;
+use App\Services\Sales\PaymentAttemptService;
 use App\User;
 use App\Warehouse;
 use Illuminate\Database\Schema\Blueprint;
@@ -35,6 +42,10 @@ class RestaurantOrderWorkflowTest extends TestCase
         ]);
         $this->artisan('migrate', [
             '--path' => 'database/migrations/2026_10_22_170000_add_restaurant_lanes_and_order_permissions.php',
+            '--force' => true,
+        ]);
+        $this->artisan('migrate', [
+            '--path' => 'database/migrations/2026_11_01_180000_order_submission_and_payment_attempts.php',
             '--force' => true,
         ]);
     }
@@ -94,8 +105,10 @@ class RestaurantOrderWorkflowTest extends TestCase
         $this->assertNotNull($item->expected_ready_at);
         $this->assertSame(0, RestaurantOrderItem::where('status', 'awaiting')->where('id', $item->id)->count());
 
-        $this->expectException(\InvalidArgumentException::class);
-        app(RestaurantOrderService::class)->accept($item, $chef, 10);
+        $again = app(RestaurantOrderService::class)->accept($item->fresh(), $chef, 10);
+        $this->assertSame('preparing', $again->status);
+        $this->assertSame(20, (int) $again->estimate_minutes);
+        $this->assertSame((int) $chef->id, (int) $again->accepted_by);
     }
 
     public function test_tracking_shows_progress_and_does_not_leak_internal_notes()
@@ -447,7 +460,7 @@ class RestaurantOrderWorkflowTest extends TestCase
         $coffeeItem = $order->items()->where('product_id', $coffee->id)->first();
         \App\Services\Restaurant\RestaurantAccess::forgetCounts();
         $before = (int) (\App\Services\Restaurant\RestaurantAccess::queueCounts()['bar']['awaiting'] ?? 0);
-        $service->accept($coffeeItem, $chef, null);
+        $service->accept($coffeeItem, $chef, 5);
         \App\Services\Restaurant\RestaurantAccess::forgetCounts();
         $after = (int) (\App\Services\Restaurant\RestaurantAccess::queueCounts()['bar']['awaiting'] ?? 0);
         $this->assertSame('preparing', $coffeeItem->fresh()->status);
@@ -464,6 +477,214 @@ class RestaurantOrderWorkflowTest extends TestCase
         $this->assertStringContainsString('>Accept<', $queue);
         $this->assertStringContainsString('>Reject<', $queue);
         $this->assertStringNotContainsString('>Hold<', $queue);
+    }
+
+    public function test_repeated_checkout_returns_the_original_sale()
+    {
+        $product = $this->product('Ndole Board', 'food', 10);
+        $service = app(RestaurantOrderService::class);
+        $payload = [
+            'name' => 'Amina', 'phone' => '675000111', 'service_type' => 'take_away',
+            'checkout_token' => 'checkout-same-order',
+            'items' => [['product_id' => $product->id, 'qty' => 2]],
+        ];
+        $first = $service->placePublic($payload);
+        $second = $service->placePublic($payload);
+
+        $this->assertSame($first->id, $second->id);
+        $this->assertSame(1, Sale::count());
+        $this->assertEquals(8, (float) $product->fresh()->qty);
+    }
+
+    public function test_same_key_rejects_a_different_cart()
+    {
+        $product = $this->product('Eru Board', 'food', 10);
+        $service = app(RestaurantOrderService::class);
+        $service->placePublic([
+            'name' => 'Amina', 'phone' => '675000111', 'service_type' => 'take_away',
+            'checkout_token' => 'checkout-one-cart',
+            'items' => [['product_id' => $product->id, 'qty' => 1]],
+        ]);
+
+        $this->expectException(CheckoutConflictException::class);
+        $service->placePublic([
+            'name' => 'Amina', 'phone' => '675000111', 'service_type' => 'take_away',
+            'checkout_token' => 'checkout-one-cart',
+            'items' => [['product_id' => $product->id, 'qty' => 3]],
+        ]);
+    }
+
+    public function test_kitchen_failure_rolls_the_sale_back()
+    {
+        $product = $this->product('Achu', 'food', 6);
+        $service = new class extends RestaurantOrderService {
+            protected function makeItem(\App\RestaurantOrder $order, array $data)
+            {
+                throw new \RuntimeException('kitchen ticket failed');
+            }
+        };
+
+        try {
+            $service->placePublic([
+                'name' => 'Amina', 'phone' => '675000111', 'service_type' => 'take_away',
+                'checkout_token' => 'checkout-kitchen-fails',
+                'items' => [['product_id' => $product->id, 'qty' => 1]],
+            ]);
+            $this->fail('The kitchen failure should abort the sale.');
+        } catch (\RuntimeException $e) {
+            $this->assertSame('kitchen ticket failed', $e->getMessage());
+        }
+
+        $this->assertSame(0, Sale::count());
+        $this->assertEquals(6, (float) $product->fresh()->qty);
+        $this->assertSame(0, NotificationOutboxEntry::count());
+    }
+
+    public function test_a_second_accept_keeps_the_first_decision()
+    {
+        $sale = $this->order([['product_id' => $this->product('Koki', 'food')->id, 'qty' => 1]]);
+        $item = RestaurantOrderItem::whereHas('order', function ($query) use ($sale) {
+            $query->where('sale_id', $sale->id);
+        })->first();
+        $first = $this->user('FirstCook', 1);
+        $second = $this->user('SecondCook', 1);
+        $service = app(RestaurantOrderService::class);
+        $service->accept($item, $first, 6);
+        $result = $service->accept($item->fresh(), $second, 12);
+
+        $this->assertSame('preparing', $result->status);
+        $this->assertSame(6, (int) $result->estimate_minutes);
+        $this->assertSame((int) $first->id, (int) $result->accepted_by);
+        $this->assertFalse($service->transitionApplied($result));
+        $this->assertSame(1, \App\RestaurantOrderEvent::where('action', 'accepted')->count());
+    }
+
+    public function test_repeated_gateway_confirmation_records_one_payment()
+    {
+        $sale = $this->order([['product_id' => $this->product('Still Water', 'drinks')->id, 'qty' => 1]]);
+        $first = RestaurantPayments::recordGateway($sale, $sale->grand_total, 'campay-callback-1');
+        $second = RestaurantPayments::recordGateway($sale->fresh(), $sale->grand_total, 'campay-callback-1');
+
+        $this->assertSame('recorded', $first);
+        $this->assertSame('duplicate', $second);
+        $this->assertSame(1, Payment::where('provider', 'campay')->where('provider_reference', 'campay-callback-1')->count());
+        $this->assertSame(4, (int) $sale->fresh()->payment_status);
+    }
+
+    public function test_unknown_provider_attempt_is_reconciled_before_another_charge()
+    {
+        $attempts = app(PaymentAttemptService::class);
+        $key = 'pay-'.bin2hex(random_bytes(8));
+        $hash = hash('sha256', 'same-cart');
+        $first = $attempts->claim($key, $hash, 1500, ['checkout_key' => $key]);
+        $attempts->mark($first['attempt'], 'unknown', null, 'timeout');
+        $second = $attempts->claim($key, $hash, 1500, ['checkout_key' => $key]);
+
+        $this->assertTrue($second['reuse']);
+        $this->assertSame($first['attempt']->id, $second['attempt']->id);
+        $this->assertSame('unknown', $second['attempt']->status);
+
+        $attempts->mark($second['attempt'], 'paid', 'campay-later');
+        $third = $attempts->claim($key, $hash, 1500, ['checkout_key' => $key]);
+        $this->assertSame('paid', $third['attempt']->fresh()->status);
+        $this->assertSame(1, PaymentAttempt::where('checkout_key', $key)->count());
+
+        $this->expectException(CheckoutConflictException::class);
+        $attempts->claim($key, hash('sha256', 'other-cart'), 1500, ['checkout_key' => $key]);
+    }
+
+    public function test_order_remains_when_the_notice_fails()
+    {
+        $this->mock(NotificationRouter::class, function ($mock) {
+            $mock->shouldReceive('sendWhatsAppTextWithLink')->andThrow(new \RuntimeException('provider down'));
+        });
+        $sale = $this->order([['product_id' => $this->product('Fufu Bowl', 'food')->id, 'qty' => 1]]);
+        $this->assertNotNull($sale->id);
+        $row = NotificationOutboxEntry::where('channel', 'whatsapp_text')->first();
+        $this->assertNotNull($row);
+
+        try {
+            (new SendOperationalNotification($row->id))->handle(app(OperationalNotices::class));
+        } catch (\RuntimeException $e) {
+            $this->assertSame('provider down', $e->getMessage());
+        }
+
+        $this->assertSame($sale->id, Sale::find($sale->id)->id);
+        $this->assertSame('pending', $row->fresh()->status);
+        $this->assertStringContainsString('provider down', (string) $row->fresh()->last_error);
+    }
+
+    public function test_disabled_whatsapp_does_not_block_the_committed_order()
+    {
+        $sale = $this->order([['product_id' => $this->product('Timing Rice', 'food')->id, 'qty' => 1]]);
+        $row = NotificationOutboxEntry::where('channel', 'whatsapp_text')->first();
+        (new SendOperationalNotification($row->id))->handle(app(OperationalNotices::class));
+
+        $this->assertSame('sent', $row->fresh()->status);
+        $this->assertNotNull(Sale::find($sale->id));
+    }
+
+    public function test_in_process_timings_separate_app_work_from_provider_time()
+    {
+        $providerMs = 0;
+        $this->mock(NotificationRouter::class, function ($mock) use (&$providerMs) {
+            $mock->shouldReceive('sendWhatsAppTextWithLink')->andReturnUsing(function () use (&$providerMs) {
+                $started = microtime(true);
+                usleep(20000);
+                $providerMs = (microtime(true) - $started) * 1000;
+
+                return ['success' => true, 'skipped' => false];
+            });
+        });
+        $product = $this->product('Timing Plate', 'food', 80);
+        $service = app(RestaurantOrderService::class);
+        $app = [];
+        $provider = [];
+        $handoff = [];
+        for ($i = 0; $i < 30; $i++) {
+            $started = microtime(true);
+            $sale = $service->placePublic([
+                'name' => 'Timer', 'phone' => '675000333', 'service_type' => 'take_away',
+                'checkout_token' => 'timing-'.$i.'-'.bin2hex(random_bytes(4)),
+                'items' => [['product_id' => $product->id, 'qty' => 1]],
+            ]);
+            $app[] = (microtime(true) - $started) * 1000;
+            $row = NotificationOutboxEntry::where('channel', 'whatsapp_text')->orderBy('id', 'desc')->first();
+            $beforeJob = microtime(true);
+            (new SendOperationalNotification($row->id))->handle(app(OperationalNotices::class));
+            $handleMs = (microtime(true) - $beforeJob) * 1000;
+            $provider[] = $providerMs;
+            $handoff[] = max(0, $handleMs - $providerMs);
+            $this->assertNotNull($sale->id);
+        }
+
+        $report = [
+            'sample' => '30-run in-process sqlite sample, not a production or slow-network measurement',
+            'app_processing_ms' => $this->percentile($app),
+            'provider_ms' => $this->percentile($provider),
+            'queue_handoff_ms' => $this->percentile($handoff),
+        ];
+        fwrite(STDERR, "\nORDER_TIMING ".json_encode($report)."\n");
+        $this->assertCount(30, $app);
+        $this->assertGreaterThan(10, $report['provider_ms']['median']);
+    }
+
+    protected function percentile(array $samples)
+    {
+        sort($samples);
+        $count = count($samples);
+        $at = function ($p) use ($samples, $count) {
+            $index = (int) ceil(($p / 100) * $count) - 1;
+            $index = max(0, min($count - 1, $index));
+
+            return round($samples[$index], 1);
+        };
+
+        return [
+            'n' => $count,
+            'median' => $at(50),
+            'p95' => $at(95),
+        ];
     }
 
     protected function schema()

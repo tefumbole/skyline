@@ -4,21 +4,19 @@
     <link rel="stylesheet" href="<?php echo asset('public/vendor/keyboard/css/keyboard.css') ?>" type="text/css">
     <script type="text/javascript" src="<?php echo asset('public/vendor/keyboard/js/jquery.keyboard.js') ?>"></script>
     <script type="text/javascript" src="<?php echo asset('public/vendor/keyboard/js/jquery.keyboard.extension-autocomplete.js') ?>"></script>
-    @if(session()->pull('pos_cart_clear'))
-        <script>
-            ['tbody-id','localStorageProductId','localStorageQty','localStorageSaleUnit','localStorageProductCode','localStorageProductDiscount','localStorageTaxRate','localStorageTaxName','localStorageTaxMethod','localStorageTempUnitName','localStorageSaleUnitOperator','localStorageSaleUnitOperationValue','localStorageNetUnitPrice','localStorageTaxValue','localStorageSubTotalUnit','localStorageSubTotal'].forEach(function (key) {
-                localStorage.removeItem(key);
-            });
-        </script>
-    @endif
     @if($errors->has('phone_number'))
         <div class="alert alert-danger alert-dismissible text-center">
             <button type="button" class="close" data-dismiss="alert" aria-label="Close"><span aria-hidden="true">&times;</span></button>{{ $errors->first('phone_number') }}</div>
     @endif
-    @if(session()->has('message'))
+    @if(session()->pull('pos_cart_clear') || session('pos_confirmed'))
         <script>
-            localStorage.clear();
+            ['tbody-id','localStorageProductId','localStorageQty','localStorageSaleUnit','localStorageProductCode','localStorageProductDiscount','localStorageTaxRate','localStorageTaxName','localStorageTaxMethod','localStorageTempUnitName','localStorageSaleUnitOperator','localStorageSaleUnitOperationValue','localStorageNetUnitPrice','localStorageTaxValue','localStorageSubTotalUnit','localStorageSubTotal','pos-checkout-key'].forEach(function (key) {
+                localStorage.removeItem(key);
+            });
         </script>
+    @endif
+    <div id="pos-order-state" class="alert text-center" hidden style="margin:12px;"></div>
+    @if(session()->has('message'))
         <div class="alert alert-success alert-dismissible text-center"><button type="button" class="close" data-dismiss="alert" aria-label="Close"><span aria-hidden="true">&times;</span></button>{!! session()->get('message') !!}</div>
     @endif
     @if(session()->has('not_permitted'))
@@ -1706,6 +1704,7 @@
                                                 <input type="hidden" name="coupon_discount" />
 
                                                             <input type="hidden" name="pos" value="1" />
+                                                            <input type="hidden" name="checkout_key" value="">
                                                             <input type="hidden" name="draft" value="0" />
                                                         </div>
                                                     </div>
@@ -4045,8 +4044,6 @@
             openPosPay('cash');
         });
 
-
-
         $("#pay-later-btn").on("click", function(e) {
             e.preventDefault();
             submitPosSale(9, 0);
@@ -4850,6 +4847,136 @@
             return false;
         }
 
+        function posCheckoutKey() {
+            var key = localStorage.getItem('pos-checkout-key');
+            if (!key || !/^[A-Za-z0-9_.:-]{8,80}$/.test(key)) {
+                var bytes = new Uint8Array(16);
+                if (window.crypto && window.crypto.getRandomValues) {
+                    window.crypto.getRandomValues(bytes);
+                }
+                key = 'pos-';
+                for (var i = 0; i < bytes.length; i++) {
+                    key += ('0' + (bytes[i] || Math.floor(Math.random() * 256)).toString(16)).slice(-2);
+                }
+                localStorage.setItem('pos-checkout-key', key);
+            }
+            var input = document.querySelector('input[name="checkout_key"]');
+            if (input) input.value = key;
+            return key;
+        }
+        posCheckoutKey();
+
+        function posClearCart() {
+            ['tbody-id','localStorageProductId','localStorageQty','localStorageSaleUnit','localStorageProductCode','localStorageProductDiscount','localStorageTaxRate','localStorageTaxName','localStorageTaxMethod','localStorageTempUnitName','localStorageSaleUnitOperator','localStorageSaleUnitOperationValue','localStorageNetUnitPrice','localStorageTaxValue','localStorageSubTotalUnit','localStorageSubTotal','pos-checkout-key'].forEach(function (key) {
+                localStorage.removeItem(key);
+            });
+            $('table.order-list tbody').empty();
+            if (typeof calculateTotal === 'function') calculateTotal();
+            posCheckoutKey();
+        }
+
+        function posState(kind, html) {
+            var box = document.getElementById('pos-order-state');
+            if (!box) return;
+            box.hidden = false;
+            box.className = 'alert text-center alert-' + (kind === 'confirmed' ? 'success' : (kind === 'failed' ? 'danger' : 'warning'));
+            box.innerHTML = html;
+        }
+
+        function posConfirmHtml(data) {
+            var pay = data.payment_state || 'unpaid';
+            var kitchen = data.kitchen_routed ? 'Sent to the kitchen/bar.' : 'No kitchen ticket for this sale.';
+            var invoice = data.actions && data.actions.invoice ? data.actions.invoice : '';
+            var links = invoice
+                ? ' <a class="btn btn-default btn-sm" target="_blank" rel="noopener" href="' + invoice + '">View invoice</a> <a class="btn btn-default btn-sm" target="_blank" rel="noopener" href="' + invoice + '">Print</a>'
+                : '';
+            return 'Order ' + (data.reference || data.sale_id) + ' is confirmed. Payment: ' + pay + '. ' + kitchen + links;
+        }
+
+        function posSendCheckout(form) {
+            var key = posCheckoutKey();
+            var box = document.getElementById('pos-order-state');
+            posState('submitting', 'Submitting the order…');
+            var body = new FormData(form);
+            var controller = window.AbortController ? new AbortController() : null;
+            var timer = controller ? setTimeout(function () { controller.abort(); }, 20000) : null;
+            fetch(form.action, {
+                method: 'POST',
+                body: body,
+                credentials: 'same-origin',
+                headers: {'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest'},
+                signal: controller ? controller.signal : undefined
+            }).then(function (response) {
+                return response.json().then(function (data) { return {ok: response.ok, status: response.status, data: data}; }).catch(function () { return {ok: false, status: response.status, data: {status: 'failed'}}; });
+            }).then(function (result) {
+                if (timer) clearTimeout(timer);
+                var data = result.data || {};
+                if (data.status === 'confirmed' && data.sale_id) {
+                    var confirmInput = form.querySelector('input[name="confirm_duplicate"]');
+                    if (confirmInput) confirmInput.value = '';
+                    posClearCart();
+                    posState('confirmed', posConfirmHtml(data));
+                    posSubmitting = false;
+                    $("#submit-btn").prop('disabled', false);
+                    return;
+                }
+                if (data.status === 'duplicate') {
+                    var invoice = data.actions && data.actions.invoice ? data.actions.invoice : '';
+                    posState('failed', (data.message || 'This order was already placed.') + (invoice ? ' <a class="btn btn-default btn-sm" target="_blank" rel="noopener" href="' + invoice + '">Open that receipt</a>' : '') + ' <button type="button" class="btn btn-primary btn-sm" id="pos-place-again-live">Place this order again</button>');
+                    var again = document.getElementById('pos-place-again-live');
+                    if (again) again.addEventListener('click', function () {
+                        var input = form.querySelector('input[name="confirm_duplicate"]');
+                        if (input) input.value = '1';
+                        posSendCheckout(form);
+                    });
+                    posSubmitting = false;
+                    $("#submit-btn").prop('disabled', false);
+                    return;
+                }
+                if (data.status === 'pending') {
+                    posState('pending', (data.message || 'Waiting for confirmation.') + ' The cart is still here.');
+                    if (data.watch) {
+                        posState('pending', (data.message || 'Waiting for Mobile Money.') + ' The cart stays until the phone approves.');
+                    }
+                    return;
+                }
+                posState('failed', (data.message || 'The order was not confirmed.') + ' <button type="button" class="btn btn-primary btn-sm" id="pos-retry-checkout">Retry same checkout</button>');
+                var retry = document.getElementById('pos-retry-checkout');
+                if (retry) retry.addEventListener('click', function () { posSendCheckout(form); });
+                if (result.status === 409) {
+                    var fresh = document.createElement('button');
+                    fresh.type = 'button';
+                    fresh.className = 'btn btn-default btn-sm';
+                    fresh.textContent = 'Start a new checkout';
+                    fresh.addEventListener('click', function () {
+                        localStorage.removeItem('pos-checkout-key');
+                        posCheckoutKey();
+                        posState('failed', 'A new checkout is ready. Submit the order again.');
+                    });
+                    if (box) box.appendChild(fresh);
+                }
+            }).catch(function () {
+                if (timer) clearTimeout(timer);
+                posState('pending', 'The connection dropped. Checking whether the order was saved…');
+                fetch(@json(url('pos/checkout')) + '/' + encodeURIComponent(key), {
+                    headers: {'Accept': 'application/json'},
+                    credentials: 'same-origin',
+                    cache: 'no-store'
+                }).then(function (response) { return response.json(); }).then(function (data) {
+                    if (data.status === 'confirmed' && data.sale_id) {
+                        posClearCart();
+                        posState('confirmed', posConfirmHtml(data));
+                        return;
+                    }
+                    posState('pending', 'Not confirmed yet. The cart is still here. <button type="button" class="btn btn-primary btn-sm" id="pos-retry-checkout">Retry same checkout</button>');
+                    var retry = document.getElementById('pos-retry-checkout');
+                    if (retry) retry.addEventListener('click', function () { posSendCheckout(form); });
+                }).catch(function () {
+                    posState('failed', 'Still offline. The cart is unchanged. Retry uses the same checkout.');
+                });
+            });
+        }
+
         function waiterMustChooseTable() {
             var service = $('input[name="service_type"]:checked').val() || '';
             if (service !== 'dine_in' && service !== 'take_away') return false;
@@ -4900,6 +5027,10 @@
             $('input[name="debit"]').val($('select[name="debit_select"]').val());
             $('input[name="credit"]').val($('select[name="credit_select"]').val());
             $('input[name="order_tax_rate"]').val($('#order-tax-rate-value').val());
+            if (window.fetch && !e.isDefaultPrevented()) {
+                e.preventDefault();
+                posSendCheckout(this);
+            }
 
         });
 

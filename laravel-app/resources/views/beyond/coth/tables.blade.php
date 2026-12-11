@@ -37,11 +37,13 @@
     .coth-wrap.is-fit .coth-exp-h { margin: 6px 0 8px; font-size: clamp(26px, 2.6vw, 34px); }
     .coth-seat-form { display: flex; flex-direction: column; gap: 12px; min-height: 0; flex: 1 1 auto; }
     .coth-room {
-        min-height: 360px; width: min(100%, 80%); margin: 0 auto;
+        min-height: 0; width: min(100%, 920px); margin: 0 auto;
         border: 1px solid rgba(198,161,91,.45); border-radius: 18px;
-        background: radial-gradient(280px 150px at 50% 48%, rgba(198,161,91,.2), rgba(28,20,16,0) 72%), #1C1410;
-        display: flex; align-items: center; justify-content: center; padding: 12px 4px 14px; overflow: auto;
+        background: #1C1410;
+        display: flex; align-items: center; justify-content: center; padding: 8px; overflow: hidden;
     }
+    .coth-ref { display: block; width: 100%; height: auto; border-radius: 12px; }
+    .coth-seat-bar { padding-right: 108px; }
     .coth-day-banner { text-align: center; margin: 0 0 8px; }
     .coth-day-banner h2 { margin: 2px 0 0; }
     .coth-sets { display: flex; align-items: center; justify-content: center; gap: 18px; width: 100%; flex-wrap: wrap; }
@@ -134,7 +136,8 @@
         .lounge-piece.is-couch { width: 112px; }
         .lounge-piece.is-chair { width: 67px; }
         .lounge-table { width: 98px; }
-        .coth-room { min-height: 300px; width: 100%; }
+        .coth-room { width: 100%; }
+        .coth-seat-bar { padding-right: 0; padding-bottom: 96px; }
     }
     .coth-exp-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
     .coth-wrap.is-fit .coth-exp-grid { flex: 1 1 auto; min-height: 0; gap: 12px; }
@@ -386,7 +389,13 @@
                 <input type="hidden" name="dates" value="{{ $datesQuery }}">
                 <input type="hidden" name="goto" id="coth-goto" value="">
                 <div class="coth-room" id="coth-room" aria-live="polite">
-                    <div class="coth-sets" id="coth-sets" data-table="{{ $loungeFile('gen-table.png') }}" data-sofa-west="{{ $loungeFile('gen-sofa-west.png') }}" data-sofa-east="{{ $loungeFile('gen-sofa-east.png') }}" data-chair-north="{{ $loungeFile('gen-chair-north.png') }}" data-chair-south="{{ $loungeFile('gen-chair-south.png') }}" data-chair-west="{{ $loungeFile('gen-chair-west.png') }}" data-chair-east="{{ $loungeFile('gen-chair-east.png') }}"></div>
+                    @php
+                        $setPhotos = [];
+                        for ($setCount = 1; $setCount <= 15; $setCount++) {
+                            $setPhotos[(string) $setCount] = $loungeFile('sets/'.$setCount.'.jpg');
+                        }
+                    @endphp
+                    <div class="coth-sets" id="coth-sets" data-sets='@json($setPhotos)'></div>
                 </div>
                 <p class="coth-seat-note" id="coth-seat-note">The table is empty. Say how many people are coming this day.</p>
                 <div class="coth-seat-bar">
@@ -564,85 +573,19 @@ document.querySelectorAll('.coth-fold').forEach(function (btn) {
     var next = document.getElementById('coth-next');
     var form = document.getElementById('coth-seat-form');
     if (!input || !sets) return;
-    // Each party size uses the photographed set: one chair, two facing chairs,
-    // a sofa opposite a chair, two facing sofas, then a head chair with full
-    // sofas down the sides. A foot chair is added only when the count is even.
-    function sofas(seats) {
-        var list = [];
-        while (seats >= 2) { list.push(2); seats -= 2; }
-        return list;
-    }
-    function plan(n) {
-        if (n < 1) return {};
-        if (n === 1) return { north: [1] };
-        if (n === 2) return { west: [1], east: [1] };
-        if (n === 3) return { west: [2], east: [1] };
-        if (n === 4) return { west: [2], east: [2] };
-        var foot = (n % 2 === 0);
-        var side = n - 1 - (foot ? 1 : 0);
-        var half = side / 2;
-        var west = (half % 2 === 0) ? half : half + 1;
-        var east = side - west;
-        var p = { north: [1], west: sofas(west), east: sofas(east) };
-        if (foot) p.south = [1];
-        return p;
-    }
-    function piece(kind, nums, place) {
-        var src;
-        if (kind === 'couch') {
-            src = sets.getAttribute(place === 'east' ? 'data-sofa-east' : 'data-sofa-west');
-        } else if (place === 'south') {
-            src = sets.getAttribute('data-chair-south');
-        } else if (place === 'east') {
-            src = sets.getAttribute('data-chair-east');
-        } else if (place === 'west') {
-            src = sets.getAttribute('data-chair-west');
-        } else {
-            src = sets.getAttribute('data-chair-north');
-        }
-        var marks = '';
-        var i;
-        for (i = 0; i < nums.length; i++) marks += '<b>' + nums[i] + '</b>';
-        var label = kind === 'couch' ? 'Couch' : 'Chair';
-        return '<figure class="lounge-piece is-' + kind + ' face-' + place + '"><img src="' + src + '" alt="' + label + '"><span class="lounge-nums">' + marks + '</span></figure>';
-    }
-    function table(count) {
-        var seats = plan(count);
-        var order = ['north', 'south', 'west', 'east'];
-        var assigned = {};
-        var cursor = 1;
-        order.forEach(function (place) {
-            var list = seats[place];
-            if (!list || !list.length) return;
-            var html = '';
-            list.forEach(function (seatCount) {
-                var nums = [];
-                var i;
-                var kind = seatCount >= 2 ? 'couch' : 'chair';
-                for (i = 0; i < seatCount; i++) { nums.push(cursor); cursor++; }
-                html += piece(kind, nums, place);
-            });
-            assigned[place] = '<div class="lounge-side pos-' + place + '">' + html + '</div>';
-        });
-        function slot(place) { return assigned[place] || ''; }
-        return '<div class="lounge">'
-            + slot('north') + slot('west')
-            + '<img class="lounge-table" src="' + sets.getAttribute('data-table') + '" alt="Marble table">'
-            + slot('east') + slot('south')
-            + '</div>';
-    }
+    var photos = {};
+    try { photos = JSON.parse(sets.getAttribute('data-sets') || '{}'); } catch (e) { photos = {}; }
     function draw() {
         var n = parseInt(input.value, 10);
         if (isNaN(n) || n < 1) {
-            sets.classList.remove('is-big');
-            sets.innerHTML = table(0);
+            sets.innerHTML = '';
             note.textContent = 'The table is empty. Say how many people are coming this day.';
             next.disabled = true;
             return;
         }
         if (n > 15) { n = 15; input.value = '15'; }
-        sets.classList.toggle('is-big', n > 6);
-        sets.innerHTML = table(n);
+        var src = photos[String(n)] || '';
+        sets.innerHTML = src ? '<img class="coth-ref" src="' + src + '" alt="' + n + (n === 1 ? ' person' : ' people') + ' at one table">' : '';
         note.textContent = n + (n === 1 ? ' person' : ' people') + ' · one table';
         next.disabled = false;
     }

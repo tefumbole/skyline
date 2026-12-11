@@ -90,27 +90,23 @@
         display: block; width: 100%; height: auto;
         filter: drop-shadow(0 10px 8px rgba(0,0,0,.4));
     }
-    .lounge-piece.is-couch { width: 150px; }
-    .lounge-piece.is-chair { width: 84px; }
-    .lounge-table { grid-area: table; width: 124px; margin: 0; }
-    .pos-west { margin-right: -36px; align-self: center; }
-    .pos-east { margin-left: -36px; align-self: center; }
-    .pos-north { margin-bottom: -10px; }
-    .pos-south { margin-top: -4px; }
-    /* Couches turn in toward the marble top, the same way the end chairs do. */
-    .face-west.is-couch img { transform: rotate(-16deg); }
-    .face-east.is-couch img { transform: rotate(16deg); }
-    .face-west.is-chair img { transform: rotate(-90deg); }
-    .face-east.is-chair img { transform: rotate(90deg); }
+    .lounge-piece.is-couch { width: 168px; }
+    .lounge-piece.is-chair { width: 108px; }
+    .lounge-table { grid-area: table; width: 148px; margin: 0; }
+    .pos-west { margin-right: 2px; align-self: center; }
+    .pos-east { margin-left: 2px; align-self: center; }
+    .pos-north { margin-bottom: 2px; }
+    .pos-south { margin-top: 2px; }
     .lounge-nums {
-        position: absolute; left: 0; right: 0; bottom: 18%;
+        position: absolute; left: 0; right: 0; bottom: 22%;
         display: flex; justify-content: center; gap: 8px; pointer-events: none;
     }
-    .face-west .lounge-nums { left: 34%; right: 10%; bottom: 28%; }
-    .face-east .lounge-nums { left: 10%; right: 34%; bottom: 28%; }
-    .face-west.is-chair .lounge-nums, .face-east.is-chair .lounge-nums { left: 18%; right: 18%; bottom: 34%; }
-    .face-north .lounge-nums { bottom: 16%; }
-    .face-south .lounge-nums { bottom: 40%; }
+    .face-west.is-couch .lounge-nums { left: 40%; right: 8%; bottom: 36%; }
+    .face-east.is-couch .lounge-nums { left: 8%; right: 40%; bottom: 36%; }
+    .face-west.is-chair .lounge-nums { left: 34%; right: 14%; bottom: 34%; }
+    .face-east.is-chair .lounge-nums { left: 14%; right: 34%; bottom: 34%; }
+    .face-north .lounge-nums { bottom: 26%; }
+    .face-south .lounge-nums { bottom: 64%; }
     .lounge-nums b {
         width: 20px; height: 20px; border-radius: 999px; background: rgba(246,239,228,.94); color: #3a2216;
         display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 800;
@@ -129,9 +125,9 @@
     .coth-sets.is-pair .lounge-join { width: 22px; }
     /* Larger parties: couches stack along one long table. */
     .coth-sets.is-big .lounge { align-items: stretch; }
-    .coth-sets.is-big .lounge-piece.is-couch { width: 128px; }
-    .coth-sets.is-big .lounge-piece.is-chair { width: 72px; }
-    .coth-sets.is-big .lounge-table { width: 116px; height: 100%; object-fit: fill; align-self: stretch; }
+    .coth-sets.is-big .lounge-piece.is-couch { width: 148px; }
+    .coth-sets.is-big .lounge-piece.is-chair { width: 96px; }
+    .coth-sets.is-big .lounge-table { width: 156px; height: 100%; object-fit: cover; object-position: center; align-self: stretch; }
     .coth-sets.is-big .lounge-nums b { width: 16px; height: 16px; font-size: 10px; }
     .coth-sets.is-big .lounge-side { gap: 6px; }
     @media (max-width: 640px) {
@@ -390,7 +386,7 @@
                 <input type="hidden" name="dates" value="{{ $datesQuery }}">
                 <input type="hidden" name="goto" id="coth-goto" value="">
                 <div class="coth-room" id="coth-room" aria-live="polite">
-                    <div class="coth-sets" id="coth-sets" data-table="{{ $loungeFile('gen-table.png') }}" data-sofa-west="{{ $loungeFile('gen-sofa-west.png') }}" data-sofa-east="{{ $loungeFile('gen-sofa-east.png') }}" data-chair-north="{{ $loungeFile('gen-chair-north.png') }}" data-chair-south="{{ $loungeFile('gen-chair-south.png') }}"></div>
+                    <div class="coth-sets" id="coth-sets" data-table="{{ $loungeFile('gen-table.png') }}" data-sofa-west="{{ $loungeFile('gen-sofa-west.png') }}" data-sofa-east="{{ $loungeFile('gen-sofa-east.png') }}" data-chair-north="{{ $loungeFile('gen-chair-north.png') }}" data-chair-south="{{ $loungeFile('gen-chair-south.png') }}" data-chair-west="{{ $loungeFile('gen-chair-west.png') }}" data-chair-east="{{ $loungeFile('gen-chair-east.png') }}"></div>
                 </div>
                 <p class="coth-seat-note" id="coth-seat-note">The table is empty. Say how many people are coming this day.</p>
                 <div class="coth-seat-bar">
@@ -568,28 +564,28 @@ document.querySelectorAll('.coth-fold').forEach(function (btn) {
     var next = document.getElementById('coth-next');
     var form = document.getElementById('coth-seat-form');
     if (!input || !sets) return;
-    // One table seats the whole party. Up to six keep the simple square set;
-    // from seven, couches are added along the long sides of the same table.
-    function couchSeats(seats) {
+    // Each party size uses the photographed set: one chair, two facing chairs,
+    // a sofa opposite a chair, two facing sofas, then a head chair with full
+    // sofas down the sides. A foot chair is added only when the count is even.
+    function sofas(seats) {
         var list = [];
-        while (seats > 0) { var take = seats >= 2 ? 2 : 1; list.push(take); seats -= take; }
+        while (seats >= 2) { list.push(2); seats -= 2; }
         return list;
     }
     function plan(n) {
-        if (n <= 6) {
-            var p = {};
-            if (n === 1) { p.north = [1]; }
-            else if (n === 2) { p.west = [2]; }
-            else if (n === 3) { p.west = [2]; p.north = [1]; }
-            else if (n === 4) { p.west = [2]; p.east = [2]; }
-            else if (n === 5) { p.west = [2]; p.east = [2]; p.north = [1]; }
-            else if (n === 6) { p.west = [2]; p.east = [2]; p.north = [1]; p.south = [1]; }
-            return p;
-        }
-        var r = n - 2;
-        var westSeats = Math.ceil(r / 2);
-        var eastSeats = r - westSeats;
-        return { north: [1], south: [1], west: couchSeats(westSeats), east: couchSeats(eastSeats) };
+        if (n < 1) return {};
+        if (n === 1) return { north: [1] };
+        if (n === 2) return { west: [1], east: [1] };
+        if (n === 3) return { west: [2], east: [1] };
+        if (n === 4) return { west: [2], east: [2] };
+        var foot = (n % 2 === 0);
+        var side = n - 1 - (foot ? 1 : 0);
+        var half = side / 2;
+        var west = (half % 2 === 0) ? half : half + 1;
+        var east = side - west;
+        var p = { north: [1], west: sofas(west), east: sofas(east) };
+        if (foot) p.south = [1];
+        return p;
     }
     function piece(kind, nums, place) {
         var src;
@@ -597,6 +593,10 @@ document.querySelectorAll('.coth-fold').forEach(function (btn) {
             src = sets.getAttribute(place === 'east' ? 'data-sofa-east' : 'data-sofa-west');
         } else if (place === 'south') {
             src = sets.getAttribute('data-chair-south');
+        } else if (place === 'east') {
+            src = sets.getAttribute('data-chair-east');
+        } else if (place === 'west') {
+            src = sets.getAttribute('data-chair-west');
         } else {
             src = sets.getAttribute('data-chair-north');
         }

@@ -103,7 +103,7 @@
                                 </div>
                             @endforeach
                         </div>
-                        <p class="text-xs text-white/55 mt-2 m-0" id="coth-stay-line">Deposit is 25,000 XAF per table per day.</p>
+                        <p class="text-xs text-white/55 mt-2 m-0" id="coth-stay-line">Each day has a minimum deposit of 25,000 XAF. {{ count($planLines) }} {{ count($planLines) === 1 ? 'day is' : 'days is' }} {{ number_format(25000 * count($planLines)) }} XAF.</p>
                     </div>
                 @else
                 <div>
@@ -115,7 +115,7 @@
                             </button>
                         @endforeach
                     </div>
-                    <p class="text-xs text-white/55 mt-2 m-0" id="coth-stay-line">Deposit is 25,000 XAF per table per day.</p>
+                    <p class="text-xs text-white/55 mt-2 m-0" id="coth-stay-line">Each day has a minimum deposit of 25,000 XAF.</p>
                 </div>
                 @endif
 
@@ -145,26 +145,24 @@
                 @endif
 
                 @if (! empty($planMode) && count($planLines) > 1)
-                    <div>
-                        <span class="block text-[11px] uppercase tracking-[0.18em] text-white/55 mb-2">Drinks for each day</span>
-                        <div class="flex flex-wrap gap-2" id="coth-drink-days">
-                            @foreach ($planLines as $index => $line)
-                                <button type="button" class="coth-day {{ $index === 0 ? 'is-on' : '' }}" data-drink-day="{{ $line['date'] }}">{{ \Carbon\Carbon::parse($line['date'])->format('j M') }}</button>
-                            @endforeach
-                        </div>
-                    </div>
-                    @foreach ($planLines as $index => $line)
-                        <div class="{{ $index === 0 ? '' : 'coth-hidden' }}" data-drink-panel="{{ $line['date'] }}">
-                            @include('beyond.coth._drinks', ['drinkGroups' => $drinkGroups, 'drinkDay' => $line['date'], 'picked' => old('drinks.'.$line['date'], [])])
+                    @foreach ($planLines as $line)
+                        <div>
+                            @include('beyond.coth._drinks', [
+                                'drinkGroups' => $drinkGroups,
+                                'drinkDay' => $line['date'],
+                                'drinkTitle' => \Carbon\Carbon::parse($line['date'])->format('l, j F'),
+                                'picked' => old('drinks.'.$line['date'], []),
+                            ])
                         </div>
                     @endforeach
+                    <button type="button" id="coth-to-phone" class="w-full bg-brand-gold text-[#24160F] font-bold uppercase tracking-[0.12em] rounded-full px-5 py-3">Continue to WhatsApp</button>
                 @else
                     @include('beyond.coth._drinks', ['drinkGroups' => $drinkGroups])
                 @endif
             </div>
 
             {{-- WhatsApp number + verification, full width at the bottom. --}}
-            <div class="coth-card rounded-3xl p-6 lg:p-8 space-y-4">
+            <div id="coth-phone-card" class="coth-card rounded-3xl p-6 lg:p-8 space-y-4 {{ (! empty($planMode) && count($planLines) > 1) ? 'coth-hidden' : '' }}">
                 <div>
                     <h2 class="text-lg m-0">Your WhatsApp number</h2>
                     <p class="text-sm text-white/60 mt-1 m-0">Enter the WhatsApp number and tap Next. We send a 6-digit code to verify it.</p>
@@ -233,13 +231,13 @@
 
                     <div>
                         <h3 class="font-semibold text-base m-0">Choose payment amount</h3>
-                        <p class="text-xs text-white/60 m-0 mb-3">The deposit is 25,000 XAF per table per day.</p>
+                        <p class="text-xs text-white/60 m-0 mb-3" id="coth-pay-note">The minimum deposit is 25,000 XAF per day.</p>
                         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                             <label class="coth-pay-opt rounded-2xl px-4 py-3 cursor-pointer block" data-pay>
                                 <input type="radio" name="pay_choice" value="deposit" @if(old('pay_choice', 'deposit')==='deposit') checked @endif class="mr-2 align-middle">
                                 <span class="text-[11px] uppercase tracking-[0.18em] text-white/55">Pay deposit</span>
                                 <span class="block font-semibold mt-1" data-sum-deposit>{{ number_format((int) $quote['deposit_due']) }} FCFA</span>
-                                <span class="text-xs text-white/55">25,000 XAF per table per day</span>
+                                <span class="text-xs text-white/55" id="coth-deposit-note">25,000 XAF per day</span>
                             </label>
                             <label class="coth-pay-opt rounded-2xl px-4 py-3 cursor-pointer block" data-pay>
                                 <input type="radio" name="pay_choice" value="full" @if(old('pay_choice')==='full') checked @endif class="mr-2 align-middle">
@@ -473,6 +471,17 @@
         });
     }
 
+    var toPhone = document.getElementById('coth-to-phone');
+    var phoneCard = document.getElementById('coth-phone-card');
+    if (toPhone && phoneCard) {
+        toPhone.addEventListener('click', function () {
+            phoneCard.classList.remove('coth-hidden');
+            toPhone.classList.add('coth-hidden');
+            phoneCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            if (local) setTimeout(function () { local.focus(); }, 250);
+        });
+    }
+
     paintCountry();
     renderCountries('');
     countryBtn.addEventListener('click', function () {
@@ -605,23 +614,17 @@
             dateNote.textContent = note;
         }
         var stayLine = document.getElementById('coth-stay-line');
+        var dayCount = planLines.length ? planLines.length : nights;
+        if (dayCount < 1) dayCount = 1;
         if (stayLine && stay) {
-            var line = 'Deposit is 25,000 XAF per table per day.';
+            var line = 'Each day has a minimum deposit of 25,000 XAF.';
+            if (dayCount > 1) line += ' ' + dayCount + ' days is ' + fmt(25000 * dayCount) + ' XAF.';
             if (stay.closed && stay.closed.length) {
                 line += ' ' + stay.closed.join(' and ') + (stay.closed.length > 1 ? ' are' : ' is') + ' closed and not charged.';
             }
             stayLine.textContent = line;
         }
-        var tableDays = nights;
-        if (planLines.length) {
-            tableDays = 0;
-            planLines.forEach(function (line) {
-                var codes = line.codes && line.codes.length ? line.codes : [line.table];
-                tableDays += codes.length || 1;
-            });
-        }
-        if (tableDays < 1) tableDays = 1;
-        var deposit = 25000 * tableDays;
+        var deposit = 25000 * dayCount;
         if (bookingTotal > 0 && deposit > bookingTotal) deposit = bookingTotal;
         var balance = Math.max(0, bookingTotal - deposit);
 
@@ -638,6 +641,12 @@
         if (chairAmount) chairAmount.textContent = fmt(chairsAmount) + ' FCFA';
         if (totalAmount) totalAmount.textContent = fmt(bookingTotal) + ' FCFA';
 
+        var depositNote = document.getElementById('coth-deposit-note');
+        var payNote = document.getElementById('coth-pay-note');
+        if (depositNote) depositNote.textContent = '25,000 XAF per day' + (dayCount > 1 ? ' · ' + fmt(deposit) + ' XAF for ' + dayCount + ' days' : '');
+        if (payNote) payNote.textContent = dayCount > 1
+            ? ('Minimum deposit is ' + fmt(deposit) + ' XAF for ' + dayCount + ' days.')
+            : 'The minimum deposit is 25,000 XAF per day.';
         var depEl = document.querySelector('[data-sum-deposit]');
         var totEl = document.querySelector('[data-sum-total]');
         var balEl = document.querySelector('[data-sum-balance]');

@@ -37,10 +37,13 @@
     .coth-wrap.is-fit .coth-exp-h { margin: 6px 0 8px; font-size: clamp(26px, 2.6vw, 34px); }
     .coth-seat-form { display: flex; flex-direction: column; gap: 12px; min-height: 0; flex: 1 1 auto; }
     .coth-room {
-        min-height: 504px; border: 1px solid rgba(198,161,91,.45); border-radius: 18px;
-        background: radial-gradient(360px 196px at 50% 48%, rgba(198,161,91,.2), rgba(28,20,16,0) 72%), #1C1410;
-        display: flex; align-items: center; justify-content: center; padding: 18px 14px 22px; overflow: auto;
+        min-height: 360px; width: min(100%, 80%); margin: 0 auto;
+        border: 1px solid rgba(198,161,91,.45); border-radius: 18px;
+        background: radial-gradient(280px 150px at 50% 48%, rgba(198,161,91,.2), rgba(28,20,16,0) 72%), #1C1410;
+        display: flex; align-items: center; justify-content: center; padding: 12px 4px 14px; overflow: auto;
     }
+    .coth-day-banner { text-align: center; margin: 0 0 8px; }
+    .coth-day-banner h2 { margin: 2px 0 0; }
     .coth-sets { display: flex; align-items: center; justify-content: center; gap: 18px; width: 100%; flex-wrap: wrap; }
     .coth-set { display: grid; grid-template-columns: 42px minmax(110px, 200px) 42px; grid-template-rows: auto auto auto; justify-items: center; align-items: center; gap: 6px; }
     .coth-side { display: flex; gap: 10px; justify-content: center; align-items: center; min-height: 8px; }
@@ -87,19 +90,25 @@
         display: block; width: 100%; height: auto;
         filter: drop-shadow(0 10px 8px rgba(0,0,0,.4));
     }
-    .lounge-piece.is-couch { width: 161px; }
-    .lounge-piece.is-chair { width: 90px; }
-    .lounge-table { grid-area: table; width: 132px; margin: 0; }
-    .pos-west { margin-right: -26px; align-self: center; transform: translateY(-8%); }
-    .pos-east { margin-left: -26px; align-self: center; transform: translateY(-8%); }
-    .pos-north { margin-bottom: -6px; }
-    .pos-south { margin-top: 2px; }
+    .lounge-piece.is-couch { width: 150px; }
+    .lounge-piece.is-chair { width: 84px; }
+    .lounge-table { grid-area: table; width: 124px; margin: 0; }
+    .pos-west { margin-right: -36px; align-self: center; }
+    .pos-east { margin-left: -36px; align-self: center; }
+    .pos-north { margin-bottom: -10px; }
+    .pos-south { margin-top: -4px; }
+    /* Couches turn in toward the marble top, the same way the end chairs do. */
+    .face-west.is-couch img { transform: rotate(-16deg); }
+    .face-east.is-couch img { transform: rotate(16deg); }
+    .face-west.is-chair img { transform: rotate(-90deg); }
+    .face-east.is-chair img { transform: rotate(90deg); }
     .lounge-nums {
         position: absolute; left: 0; right: 0; bottom: 18%;
         display: flex; justify-content: center; gap: 8px; pointer-events: none;
     }
-    .face-west .lounge-nums { left: 46%; right: 6%; bottom: 24%; }
-    .face-east .lounge-nums { left: 8%; right: 42%; bottom: 24%; }
+    .face-west .lounge-nums { left: 34%; right: 10%; bottom: 28%; }
+    .face-east .lounge-nums { left: 10%; right: 34%; bottom: 28%; }
+    .face-west.is-chair .lounge-nums, .face-east.is-chair .lounge-nums { left: 18%; right: 18%; bottom: 34%; }
     .face-north .lounge-nums { bottom: 16%; }
     .face-south .lounge-nums { bottom: 40%; }
     .lounge-nums b {
@@ -129,7 +138,7 @@
         .lounge-piece.is-couch { width: 112px; }
         .lounge-piece.is-chair { width: 67px; }
         .lounge-table { width: 98px; }
-        .coth-room { min-height: 392px; }
+        .coth-room { min-height: 300px; width: 100%; }
     }
     .coth-exp-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
     .coth-wrap.is-fit .coth-exp-grid { flex: 1 1 auto; min-height: 0; gap: 12px; }
@@ -345,7 +354,37 @@
                     }
                 }
             @endphp
-            <h2 class="coth-exp-h">How many people?</h2>
+            @php
+                $nextDay = '';
+                $passedCurrent = false;
+                foreach ($planDates as $planDate) {
+                    if ($planDate === $date) {
+                        $passedCurrent = true;
+                        continue;
+                    }
+                    if ($passedCurrent && empty($planPicks[$planDate])) {
+                        $nextDay = $planDate;
+                        break;
+                    }
+                }
+                if ($nextDay === '') {
+                    foreach ($planDates as $planDate) {
+                        if ($planDate !== $date && empty($planPicks[$planDate])) {
+                            $nextDay = $planDate;
+                            break;
+                        }
+                    }
+                }
+            @endphp
+            <div class="coth-day-banner">
+                @if ($planCount > 1)
+                    <p class="coth-exp-kicker m-0">DAY {{ $planIndex + 1 }} OF {{ $planCount }}</p>
+                    <h2 class="coth-exp-h">{{ \Carbon\Carbon::parse($date)->format('l, j F Y') }}</h2>
+                    <p class="text-white/70 text-sm m-0">How many people this day?</p>
+                @else
+                    <h2 class="coth-exp-h">How many people?</h2>
+                @endif
+            </div>
             <form class="coth-seat-form" method="get" action="{{ route('coth.party') }}" id="coth-seat-form">
                 <input type="hidden" name="date" value="{{ $date }}">
                 <input type="hidden" name="dates" value="{{ $datesQuery }}">
@@ -361,9 +400,9 @@
                         <input id="coth-people" name="people" type="number" inputmode="numeric" min="1" max="15" value="{{ $savedHere > 0 ? $savedHere : '' }}" placeholder="0" aria-label="Number of people">
                         <button type="button" id="coth-more" aria-label="More people">+</button>
                     </label>
-                    <button class="coth-next" type="submit" id="coth-next" disabled>{{ $anotherDay ? 'Next day' : 'Choose drinks' }}</button>
+                    <button class="coth-next" type="submit" id="coth-next" data-next-day="{{ $nextDay }}" disabled>{{ $anotherDay ? 'Next day' : 'Choose drinks' }}</button>
                 </div>
-                <p class="coth-seat-note">The minimum deposit is 25,000 XAF per table.</p>
+                <p class="coth-seat-note">Each day has a minimum deposit of 25,000 XAF.@if ($planCount > 1) {{ $planCount }} days is {{ number_format(25000 * $planCount) }} XAF.@endif</p>
             </form>
         @endif
 
@@ -553,9 +592,14 @@ document.querySelectorAll('.coth-fold').forEach(function (btn) {
         return { north: [1], south: [1], west: couchSeats(westSeats), east: couchSeats(eastSeats) };
     }
     function piece(kind, nums, place) {
-        var src = kind === 'couch'
-            ? sets.getAttribute(place === 'east' ? 'data-sofa-east' : 'data-sofa-west')
-            : sets.getAttribute(place === 'south' ? 'data-chair-south' : 'data-chair-north');
+        var src;
+        if (kind === 'couch') {
+            src = sets.getAttribute(place === 'east' ? 'data-sofa-east' : 'data-sofa-west');
+        } else if (place === 'south') {
+            src = sets.getAttribute('data-chair-south');
+        } else {
+            src = sets.getAttribute('data-chair-north');
+        }
         var marks = '';
         var i;
         for (i = 0; i < nums.length; i++) marks += '<b>' + nums[i] + '</b>';
@@ -570,11 +614,11 @@ document.querySelectorAll('.coth-fold').forEach(function (btn) {
         order.forEach(function (place) {
             var list = seats[place];
             if (!list || !list.length) return;
-            var kind = (place === 'north' || place === 'south') ? 'chair' : 'couch';
             var html = '';
             list.forEach(function (seatCount) {
                 var nums = [];
                 var i;
+                var kind = seatCount >= 2 ? 'couch' : 'chair';
                 for (i = 0; i < seatCount; i++) { nums.push(cursor); cursor++; }
                 html += piece(kind, nums, place);
             });
@@ -615,7 +659,13 @@ document.querySelectorAll('.coth-fold').forEach(function (btn) {
     input.addEventListener('input', draw);
     form.addEventListener('submit', function (event) {
         var n = parseInt(input.value, 10);
-        if (isNaN(n) || n < 1 || n > 15) event.preventDefault();
+        if (isNaN(n) || n < 1 || n > 15) {
+            event.preventDefault();
+            return;
+        }
+        var goto = document.getElementById('coth-goto');
+        var nextDay = next.getAttribute('data-next-day') || '';
+        if (goto && !goto.value && nextDay) goto.value = nextDay;
     });
     document.querySelectorAll('[data-coth-day]').forEach(function (link) {
         link.addEventListener('click', function (event) {

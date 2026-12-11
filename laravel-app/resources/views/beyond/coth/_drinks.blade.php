@@ -9,7 +9,7 @@
     $drinkName = $drinkDay ? 'drinks['.$drinkDay.'][]' : 'drinks[]';
 @endphp
 <div>
-    <h3 class="font-semibold text-base m-0">{{ $drinkDay ? 'Drinks for this day' : 'Drink of choice' }}</h3>
+    <h3 class="font-semibold text-base m-0">{{ $drinkTitle ?? ($drinkDay ? 'Drinks for this day' : 'Drink of choice') }}</h3>
     <p class="text-xs text-white/60 m-0 mb-4">Tick the bottles you want. You can choose from more than one category.</p>
     <div class="md:columns-2 md:gap-8">
         @foreach ($drinkGroups as $category => $drinks)

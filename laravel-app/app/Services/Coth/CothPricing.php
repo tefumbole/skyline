@@ -172,7 +172,7 @@ class CothPricing
         $chairsDiscount = intdiv($chairsGross * $percent, 100);
         $chairsAmount = $chairsGross - $chairsDiscount;
         $bookingTotal = $tableFinal + $chairsAmount;
-        $deposit = $this->depositFor($bookingTotal, (int) $settings->deposit_percent, count($lines));
+        $deposit = $this->depositFor($bookingTotal, (int) $settings->deposit_percent, $days);
         $uniqueRates = array_values(array_unique($rates));
 
         return [
@@ -226,7 +226,7 @@ class CothPricing
     }
 
     /**
-     * Deposit is 25,000 FCFA for each table on each day. The percent is unused.
+     * Deposit is 25,000 FCFA for each day. The percent is unused.
      */
     public function depositFor($bookingTotal, $percent, $tableCount)
     {

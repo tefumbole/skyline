@@ -72,36 +72,70 @@
     .coth-next { padding: 12px 18px; background: #F0D078; color: #1A1008; }
     .coth-next:disabled { opacity: .45; }
     .coth-seat-note { margin: 0; color: rgba(246,239,228,.7); font-size: 14px; }
-    .lounge { display: flex; flex-direction: column; align-items: center; }
-    .lounge-side { display: flex; justify-content: center; align-items: flex-end; }
-    .lounge-piece { position: relative; margin: 0; }
+    .lounge {
+        display: grid; align-items: center; justify-items: center; column-gap: 2px;
+        grid-template-columns: auto auto auto;
+        grid-template-areas: ". north ." "west table east" ". south .";
+    }
+    .pos-north { grid-area: north; }
+    .pos-south { grid-area: south; }
+    .pos-west { grid-area: west; }
+    .pos-east { grid-area: east; }
+    .lounge-piece { position: relative; margin: 0; line-height: 0; }
     .lounge-piece img, .lounge-table {
         display: block; width: 100%; height: auto;
-        -webkit-mask-image: radial-gradient(ellipse 92% 86% at 50% 46%, #000 62%, transparent 100%);
-        mask-image: radial-gradient(ellipse 92% 86% at 50% 46%, #000 62%, transparent 100%);
+        -webkit-mask-image: radial-gradient(ellipse 98% 94% at 50% 50%, #000 76%, transparent 100%);
+        mask-image: radial-gradient(ellipse 98% 94% at 50% 50%, #000 76%, transparent 100%);
     }
-    .lounge-piece.is-couch { width: 196px; }
-    .lounge-piece.is-chair { width: 78px; }
-    .lounge-table { width: 248px; margin: -16px 0; }
+    .lounge-piece.is-couch { width: 148px; }
+    .lounge-piece.is-chair { width: 64px; }
+    .lounge-table { grid-area: table; width: 196px; margin: 0; }
+    .face-south img { transform: scaleY(-1); }
+    .lounge-piece.is-turned.is-chair { width: 54px; height: 64px; }
+    .lounge-piece.is-turned.is-couch { width: 96px; height: 148px; }
+    .lounge-piece.is-turned img { position: absolute; left: 50%; top: 50%; max-width: none; }
+    .lounge-piece.is-turned.is-chair img { width: 64px; height: 54px; }
+    .lounge-piece.is-turned.is-couch img { width: 148px; height: 96px; }
+    .face-west.is-chair img, .face-west.is-couch img { transform: translate(-50%, -50%) rotate(-90deg); }
+    .face-east.is-chair img, .face-east.is-couch img { transform: translate(-50%, -50%) rotate(90deg); }
     .lounge-nums {
-        position: absolute; left: 0; right: 0; bottom: 24%;
-        display: flex; justify-content: center; gap: 18px; pointer-events: none;
+        position: absolute; left: 0; right: 0; bottom: 16%;
+        display: flex; justify-content: center; gap: 14px; pointer-events: none;
     }
-    .lounge-piece.is-chair .lounge-nums { bottom: 32%; }
+    .face-south .lounge-nums { top: 16%; bottom: auto; }
+    .face-west .lounge-nums, .face-east .lounge-nums {
+        top: 50%; bottom: auto; width: auto; transform: translateY(-50%); flex-direction: column; gap: 4px;
+    }
+    .face-west .lounge-nums { right: 2px; left: auto; }
+    .face-east .lounge-nums { left: 2px; right: auto; }
     .lounge-nums b {
         width: 20px; height: 20px; border-radius: 999px; background: rgba(246,239,228,.94); color: #3a2216;
         display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 800;
         box-shadow: 0 2px 6px rgba(0,0,0,.4);
     }
-    .coth-sets.is-pair .lounge-piece.is-couch { width: 132px; }
-    .coth-sets.is-pair .lounge-piece.is-chair { width: 54px; }
-    .coth-sets.is-pair .lounge-table { width: 170px; margin: -10px 0; }
-    .coth-sets.is-pair .lounge-nums { gap: 10px; }
+    .lounge-row { display: flex; align-items: center; justify-content: center; }
+    .lounge-join {
+        width: 26px; height: 8px; flex: 0 0 auto; border-radius: 999px;
+        background: linear-gradient(90deg, #8d6a34, #F0D078, #8d6a34);
+        box-shadow: 0 0 12px rgba(240,208,120,.5);
+    }
+    .coth-sets.is-pair .lounge-piece.is-couch { width: 104px; }
+    .coth-sets.is-pair .lounge-piece.is-chair { width: 46px; }
+    .coth-sets.is-pair .lounge-table { width: 138px; }
+    .coth-sets.is-pair .lounge-piece.is-turned.is-chair { width: 40px; height: 46px; }
+    .coth-sets.is-pair .lounge-piece.is-turned.is-chair img { width: 46px; height: 40px; }
+    .coth-sets.is-pair .lounge-piece.is-turned.is-couch { width: 68px; height: 104px; }
+    .coth-sets.is-pair .lounge-piece.is-turned.is-couch img { width: 104px; height: 68px; }
     .coth-sets.is-pair .lounge-nums b { width: 16px; height: 16px; font-size: 10px; }
+    .coth-sets.is-pair .lounge-join { width: 16px; }
     @media (max-width: 640px) {
-        .lounge-piece.is-couch { width: 148px; }
-        .lounge-piece.is-chair { width: 58px; }
-        .lounge-table { width: 188px; }
+        .lounge-piece.is-couch { width: 112px; }
+        .lounge-piece.is-chair { width: 48px; }
+        .lounge-table { width: 150px; }
+        .lounge-piece.is-turned.is-chair { width: 42px; height: 48px; }
+        .lounge-piece.is-turned.is-chair img { width: 48px; height: 42px; }
+        .lounge-piece.is-turned.is-couch { width: 74px; height: 112px; }
+        .lounge-piece.is-turned.is-couch img { width: 112px; height: 74px; }
     }
     .coth-exp-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
     .coth-wrap.is-fit .coth-exp-grid { flex: 1 1 auto; min-height: 0; gap: 12px; }
@@ -252,9 +286,9 @@
                     <p class="text-brand-gold text-sm m-0 mb-1">{{ $nightTitle }}</p>
                 @endif
                 @if ($planCount > 1)
-                    <p class="text-white/60 text-sm m-0">Day {{ $planIndex + 1 }} of {{ $planCount }}. Say how many people are coming this day. One to six share one table. Seven to twelve use two tables. You pay once, with {{ ($planCount - 1) * 5 }}% off.</p>
+                    <p class="text-white/60 text-sm m-0">Day {{ $planIndex + 1 }} of {{ $planCount }}. Say how many people are coming this day. One to six share one table. Seven to twelve use two linked tables. You pay once, with {{ ($planCount - 1) * 5 }}% off.</p>
                 @else
-                    <p class="text-white/60 text-sm m-0">Say how many people are coming. One to six share one table. Seven to twelve use two tables. Drinks come next.</p>
+                    <p class="text-white/60 text-sm m-0">Say how many people are coming. One to six share one table. Seven to twelve use two linked tables. Drinks come next.</p>
                 @endif
                 @if ($planCount > 1)
                     <div class="flex flex-wrap gap-3 mt-4">
@@ -503,42 +537,45 @@ document.querySelectorAll('.coth-fold').forEach(function (btn) {
     if (!input || !sets) return;
     function split(n) {
         if (n < 7) return [n];
-        var first = Math.ceil(n / 2);
-        if (first > 6) first = 6;
-        return [first, n - first];
+        return [6, n - 6];
     }
-    function facing(n) {
-        if (n <= 1) return [n < 1 ? 0 : 1, 0];
-        if (n === 2) return [2, 0];
-        if (n === 3) return [2, 1];
-        if (n === 4) return [2, 2];
-        if (n === 5) return [3, 2];
-        return [3, 3];
+    function plan(n) {
+        if (n === 1) return { north: 'chair' };
+        if (n === 2) return { north: 'couch' };
+        if (n === 3) return { north: 'chair', west: 'couch' };
+        if (n === 4) return { north: 'couch', south: 'couch' };
+        if (n === 5) return { north: 'couch', south: 'couch', west: 'chair' };
+        if (n >= 6) return { north: 'couch', south: 'couch', west: 'chair', east: 'chair' };
+        return {};
     }
-    function piece(kind, nums) {
+    function piece(kind, nums, place) {
         var src = sets.getAttribute(kind === 'couch' ? 'data-couch' : 'data-chair');
         var marks = '';
         var i;
         for (i = 0; i < nums.length; i++) marks += '<b>' + nums[i] + '</b>';
+        var turned = (place === 'west' || place === 'east') ? ' is-turned' : '';
         var label = kind === 'couch' ? 'Couch for two' : 'Chair';
-        return '<figure class="lounge-piece is-' + kind + '"><img src="' + src + '" alt="' + label + '"><span class="lounge-nums">' + marks + '</span></figure>';
-    }
-    function side(seats, start) {
-        if (!seats) return '';
-        if (seats === 2) return piece('couch', [start, start + 1]);
-        var html = '';
-        var i;
-        for (i = 0; i < seats; i++) html += piece('chair', [start + i]);
-        return html;
+        return '<figure class="lounge-piece is-' + kind + ' face-' + place + turned + '"><img src="' + src + '" alt="' + label + '"><span class="lounge-nums">' + marks + '</span></figure>';
     }
     function table(count, start) {
-        var face = facing(count);
-        var top = side(face[0], start);
-        var bottom = side(face[1], start + face[0]);
+        var seats = plan(count);
+        var order = ['north', 'south', 'west', 'east'];
+        var assigned = {};
+        var cursor = start;
+        order.forEach(function (place) {
+            if (!seats[place]) return;
+            var total = seats[place] === 'couch' ? 2 : 1;
+            var nums = [];
+            var i;
+            for (i = 0; i < total; i++) nums.push(cursor + i);
+            cursor += total;
+            assigned[place] = '<div class="lounge-side pos-' + place + '">' + piece(seats[place], nums, place) + '</div>';
+        });
+        function slot(place) { return assigned[place] || ''; }
         return '<div class="lounge">'
-            + (top ? '<div class="lounge-side">' + top + '</div>' : '')
+            + slot('north') + slot('west')
             + '<img class="lounge-table" src="' + sets.getAttribute('data-table') + '" alt="Marble table">'
-            + (bottom ? '<div class="lounge-side">' + bottom + '</div>' : '')
+            + slot('east') + slot('south')
             + '</div>';
     }
     function draw() {
@@ -552,15 +589,17 @@ document.querySelectorAll('.coth-fold').forEach(function (btn) {
         }
         if (n > 12) { n = 12; input.value = '12'; }
         var groups = split(n);
-        var html = '';
+        var html = groups.length > 1 ? '<div class="lounge-row">' : '';
         var start = 1;
         sets.classList.toggle('is-pair', groups.length > 1);
-        groups.forEach(function (count) {
+        groups.forEach(function (count, index) {
+            if (index > 0) html += '<div class="lounge-join" aria-hidden="true"></div>';
             html += table(count, start);
             start += count;
         });
+        if (groups.length > 1) html += '</div>';
         sets.innerHTML = html;
-        note.textContent = n + (n === 1 ? ' person' : ' people') + ' · ' + (groups.length === 1 ? 'one table' : 'two tables');
+        note.textContent = n + (n === 1 ? ' person' : ' people') + ' · ' + (groups.length === 1 ? 'one table' : 'two linked tables');
         next.disabled = false;
     }
     document.getElementById('coth-less').addEventListener('click', function () {

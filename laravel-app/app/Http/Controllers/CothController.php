@@ -190,12 +190,8 @@ class CothController extends Controller
         if ($people < 7) {
             return [$people];
         }
-        $first = (int) ceil($people / 2);
-        if ($first > 6) {
-            $first = 6;
-        }
 
-        return [$first, $people - $first];
+        return [6, $people - 6];
     }
 
     protected function tablesForParty($date, $people)

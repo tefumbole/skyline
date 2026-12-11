@@ -39,17 +39,17 @@
     .coth-room {
         flex: 1 1 auto; min-height: 180px; border: 1px solid rgba(198,161,91,.45); border-radius: 18px;
         background: radial-gradient(420px 180px at 50% 45%, rgba(198,161,91,.16), rgba(28,20,16,0) 70%), #1C1410;
-        display: flex; align-items: center; justify-content: center; padding: 18px 12px; overflow: hidden;
+        display: flex; align-items: center; justify-content: center; padding: 12px; overflow: auto;
     }
-    .coth-sets { display: flex; align-items: center; justify-content: center; gap: 28px; width: 100%; }
-    .coth-set { display: grid; grid-template-columns: 54px minmax(140px, 280px) 54px; grid-template-rows: auto auto auto; justify-items: center; align-items: center; gap: 8px 6px; }
+    .coth-sets { display: flex; align-items: center; justify-content: center; gap: 18px; width: 100%; flex-wrap: wrap; }
+    .coth-set { display: grid; grid-template-columns: 42px minmax(110px, 200px) 42px; grid-template-rows: auto auto auto; justify-items: center; align-items: center; gap: 6px; }
     .coth-side { display: flex; gap: 10px; justify-content: center; align-items: center; min-height: 8px; }
     .coth-side.top { grid-column: 2; grid-row: 1; }
     .coth-side.bottom { grid-column: 2; grid-row: 3; }
     .coth-side.left { grid-column: 1; grid-row: 2; flex-direction: column; }
     .coth-side.right { grid-column: 3; grid-row: 2; flex-direction: column; }
     .coth-rect {
-        grid-column: 2; grid-row: 2; width: 100%; height: 92px; border-radius: 16px;
+        grid-column: 2; grid-row: 2; width: 100%; height: 72px; border-radius: 14px;
         border: 2px solid #C6A15B; background: linear-gradient(180deg, #6a4a2b, #3c2918 55%, #2a1c12);
         box-shadow: inset 0 0 0 6px rgba(232,200,120,.18), 0 10px 24px rgba(0,0,0,.35);
     }
@@ -119,7 +119,7 @@
         .coth-exp-hero { height: 180px; }
         .coth-exp-head, .coth-flow { display: block; min-width: 0; }
         .coth-flow { display: flex; margin-top: 16px; }
-        .coth-sets { flex-direction: column; gap: 18px; }
+        .coth-sets { gap: 12px; }
         .coth-exp-grid { grid-template-columns: 1fr 1fr; }
         .coth-wrap.is-fit .coth-exp-photo { height: 240px; min-height: 240px; flex: none; }
     }

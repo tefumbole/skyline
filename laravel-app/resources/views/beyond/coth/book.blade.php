@@ -73,9 +73,8 @@
             <div class="rounded-xl border border-red-400/40 bg-red-500/10 px-4 py-3 text-sm mb-4">{{ session('not_permitted') }}</div>
         @endif
 
-        <div class="grid grid-cols-1 lg:grid-cols-5 gap-6">
-            {{-- Left: form --}}
-            <form id="coth-form" method="POST" action="{{ route('coth.hold') }}" class="coth-form coth-card rounded-3xl p-6 lg:p-8 lg:col-span-3 space-y-6">
+        <form id="coth-form" method="POST" action="{{ route('coth.hold') }}" class="coth-form grid grid-cols-1 lg:grid-cols-5 gap-6 items-start">
+            <div class="coth-card rounded-3xl p-6 lg:p-8 lg:col-span-3 space-y-6">
                 @csrf
                 <input type="hidden" name="table_id" value="{{ $table->id }}">
                 <input type="hidden" name="event_date" value="{{ $date }}">
@@ -93,20 +92,20 @@
                                     <div class="flex items-start justify-between gap-3">
                                         <div>
                                             <div class="font-semibold">{{ $line['label'] }}</div>
-                                            <div class="text-sm text-white/70">{{ (int) ($line['people'] ?? 0) }} {{ (int) ($line['people'] ?? 0) === 1 ? 'person' : 'people' }} · {{ $line['section'] }} · {{ number_format((int) $line['price']) }} FCFA</div>
+                                            <div class="text-sm text-white/70">{{ (int) ($line['people'] ?? 0) }} {{ (int) ($line['people'] ?? 0) === 1 ? 'person' : 'people' }} · {{ $line['section'] }}</div>
                                         </div>
                                         <a class="text-xs text-brand-gold underline" href="{{ $line['change'] }}">Change</a>
                                     </div>
                                     @if ((int) $line['max'] > 0)
                                         <label class="mt-2 flex items-center justify-between gap-3 text-sm text-white/70">
-                                            <span>Extra chairs · {{ number_format((int) $line['rate']) }} FCFA each</span>
+                                            <span>Extra chairs</span>
                                             <input class="coth-plan-chair w-16 bg-transparent border-b border-brand-gold/50 text-white text-right" type="number" min="0" max="{{ (int) $line['max'] }}" name="chairs[{{ $line['date'] }}]" data-plan-chair="{{ $line['date'] }}" value="{{ (int) old('chairs.'.$line['date'], 0) }}">
                                         </label>
                                     @endif
                                 </div>
                             @endforeach
                         </div>
-                        <p class="text-xs text-white/55 mt-2 m-0" id="coth-stay-line">These days are paid together. 2 days is 5% off, then 5% more for each extra day, up to 8 days at 35% off.</p>
+                        <p class="text-xs text-white/55 mt-2 m-0" id="coth-stay-line">Deposit is 25,000 XAF per table per day.</p>
                     </div>
                 @else
                 <div>
@@ -115,15 +114,10 @@
                         @foreach ($stays as $stay)
                             <button type="button" class="coth-day {{ (int) old('nights', 1) === (int) $stay['nights'] ? 'is-on' : '' }}" data-stay="{{ (int) $stay['nights'] }}">
                                 {{ (int) $stay['nights'] }} {{ (int) $stay['nights'] === 1 ? 'day' : 'days' }}
-                                @if ((int) $stay['percent'] > 0)
-                                    <small>{{ (int) $stay['percent'] }}% off</small>
-                                @else
-                                    <small>Standard</small>
-                                @endif
                             </button>
                         @endforeach
                     </div>
-                    <p class="text-xs text-white/55 mt-2 m-0" id="coth-stay-line">The same table is held for each open day you choose. Closed days are skipped. 2 days is 5% off, then 5% more for each extra day, up to 8 days at 35% off.</p>
+                    <p class="text-xs text-white/55 mt-2 m-0" id="coth-stay-line">Deposit is 25,000 XAF per table per day.</p>
                 </div>
                 @endif
 
@@ -133,8 +127,7 @@
                             <div>
                                 <h3 class="font-semibold text-base m-0">Add extra chairs</h3>
                                 <p class="text-xs text-white/60 m-0">
-                                    {{ (int) $table->capacity }} seats included · up to {{ (int) $maxChairs }} extra · {{ number_format((int) $extraRate) }} FCFA each per day.
-                                    The 20% deposit includes these chairs.
+                                    {{ (int) $table->capacity }} seats included · up to {{ (int) $maxChairs }} extra.
                                 </p>
                             </div>
                             <div class="flex items-center gap-2">
@@ -156,7 +149,7 @@
                 <div>
                     @if (! empty($planMode))
                         <h1 class="font-serif text-3xl m-0">Your party</h1>
-                        <p class="text-sm text-white/60 mt-2 m-0">The seats are set. Choose the drinks, then your details. The minimum deposit is 25,000 XAF per table.</p>
+                        <p class="text-sm text-white/60 mt-2 m-0">The seats are set. Choose the drinks. The deposit is 25,000 XAF per table per day.</p>
                     @else
                         <h1 class="font-serif text-3xl m-0">Table of {{ (int) $table->capacity }}</h1>
                         <p class="text-sm text-white/60 mt-2 m-0">{{ (int) $table->capacity }} {{ (int) $table->capacity === 1 ? 'person' : 'people' }} sit at this table. Choose the drinks, then your details.</p>
@@ -180,50 +173,6 @@
                 @else
                     @include('beyond.coth._drinks', ['drinkGroups' => $drinkGroups])
                 @endif
-
-                <div>
-                    <h2 class="text-lg mt-2 mb-1">Your details</h2>
-                    <p class="text-sm text-white/60 m-0">We'll use this information to confirm your reservation.</p>
-                </div>
-
-                {{-- Step 1 (within Stage 1): WhatsApp number first --}}
-                <div>
-                    <label class="block">
-                        <span class="block text-[11px] uppercase tracking-[0.18em] text-white/55 mb-2">WhatsApp number</span>
-                        <div class="coth-field rounded-2xl flex items-center px-3 py-2 gap-2">
-                            <span class="opacity-80">&#128222;</span>
-                            <div class="coth-country border-r border-white/15 pr-2" id="coth-country">
-                                <button type="button" class="coth-country-btn" id="coth-country-btn" aria-haspopup="listbox" aria-expanded="false">
-                                    <span id="coth-country-label">Cameroon +237</span>
-                                </button>
-                                <div class="coth-country-menu" id="coth-country-menu" hidden>
-                                    <input id="coth-country-search" type="search" placeholder="Search country" autocomplete="off" aria-label="Search country">
-                                    <ul id="coth-country-list" role="listbox"></ul>
-                                </div>
-                                <input type="hidden" id="coth-dial" value="237">
-                            </div>
-                            <input id="coth-local" data-wa-phone="off" required inputmode="tel" autocomplete="tel-national" placeholder="WhatsApp number" class="flex-1 bg-transparent outline-none text-white placeholder-white/35">
-                            <input type="hidden" name="phone" id="coth-phone-hidden" value="{{ old('phone') }}">
-                            <button type="button" id="coth-resolve" class="shrink-0 text-xs font-bold uppercase tracking-[0.14em] bg-brand-gold text-[#24160F] rounded-full px-4 py-2">Next</button>
-                        </div>
-                    </label>
-                    <p class="text-xs text-white/50 mt-2">Search for your country, then enter the number. A WhatsApp code is required before the booking is saved.</p>
-                    <p id="coth-phone-err" class="text-xs text-red-300 mt-2 coth-hidden"></p>
-                </div>
-
-                <div id="coth-otp-box" class="space-y-3 coth-hidden">
-                    <label class="block">
-                        <span class="block text-[11px] uppercase tracking-[0.18em] text-white/55 mb-2">WhatsApp code</span>
-                        <div class="coth-field rounded-2xl flex items-center px-4 py-3 gap-3">
-                            <input id="coth-otp" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6-digit code" class="coth-otp-input">
-                            <button type="button" id="coth-otp-go" class="shrink-0 text-xs font-bold uppercase tracking-[0.14em] bg-brand-gold text-[#24160F] rounded-full px-4 py-2">Verify</button>
-                        </div>
-                    </label>
-                    <div class="flex items-center justify-between gap-3">
-                        <p id="coth-otp-err" class="text-xs text-red-300 m-0 coth-hidden"></p>
-                        <button type="button" id="coth-otp-resend" class="text-sm text-brand-gold underline bg-transparent border-0 p-0">Resend code</button>
-                    </div>
-                </div>
 
                 {{-- Step 2 (within Stage 1): name, email, extras, pay choice, terms --}}
                 <div id="coth-step-2" class="space-y-5 coth-hidden">
@@ -251,19 +200,19 @@
 
                     <div>
                         <h3 class="font-semibold text-base m-0">Choose payment amount</h3>
-                        <p class="text-xs text-white/60 m-0 mb-3">The minimum deposit is 25,000 FCFA per table and is paid by mobile money. You can also pay more, up to the full amount.</p>
+                        <p class="text-xs text-white/60 m-0 mb-3">The deposit is 25,000 XAF per table per day.</p>
                         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                             <label class="coth-pay-opt rounded-2xl px-4 py-3 cursor-pointer block" data-pay>
                                 <input type="radio" name="pay_choice" value="deposit" @if(old('pay_choice', 'deposit')==='deposit') checked @endif class="mr-2 align-middle">
                                 <span class="text-[11px] uppercase tracking-[0.18em] text-white/55">Pay deposit</span>
                                 <span class="block font-semibold mt-1" data-sum-deposit>{{ number_format((int) $quote['deposit_due']) }} FCFA</span>
-                                <span class="text-xs text-white/55">Minimum 25,000 FCFA per table, by mobile money</span>
+                                <span class="text-xs text-white/55">25,000 XAF per table per day</span>
                             </label>
                             <label class="coth-pay-opt rounded-2xl px-4 py-3 cursor-pointer block" data-pay>
                                 <input type="radio" name="pay_choice" value="full" @if(old('pay_choice')==='full') checked @endif class="mr-2 align-middle">
                                 <span class="text-[11px] uppercase tracking-[0.18em] text-white/55">Pay in full</span>
-                                <span class="block font-semibold mt-1" data-sum-total>{{ number_format((int) $quote['booking_total']) }} FCFA</span>
-                                <span class="text-xs text-white/55">Full amount today</span>
+                                <span class="block font-semibold mt-1">Whole reservation</span>
+                                <span class="text-xs text-white/55">Paid today, with no balance left</span>
                             </label>
                             <label class="coth-pay-opt rounded-2xl px-4 py-3 cursor-pointer block sm:col-span-2" data-pay>
                                 <input type="radio" name="pay_choice" value="custom" id="coth-pay-custom" @if(old('pay_choice')==='custom') checked @endif class="mr-2 align-middle">
@@ -284,13 +233,6 @@
                         </div>
                     </div>
 
-                    <div class="rounded-xl border border-white/10 bg-white/[.02] px-3 py-2 text-sm">
-                        <span class="opacity-70">&#128181;</span>
-                        <span class="text-white/70">Remaining balance:</span>
-                        <span class="text-brand-gold font-semibold" data-sum-balance>{{ number_format((int) $quote['booking_total'] - (int) $quote['deposit_due']) }} FCFA</span>
-                        <span class="text-white/55 text-xs">· Paying the deposit leaves the rest as a balance.</span>
-                    </div>
-
                     <label class="flex items-start gap-2 text-sm text-white/80">
                         <input type="checkbox" name="terms" value="1" required class="mt-1">
                         <span id="coth-terms-copy">I accept that the deposit is non-refundable and that this booking is for the date shown only.</span>
@@ -301,17 +243,53 @@
                     </button>
                     <p class="text-xs text-white/55 text-center -mt-2">The WhatsApp code must be accepted before this booking is saved.</p>
                 </div>
-            </form>
-
-            {{-- Right: selection --}}
-            <div class="lg:col-span-2">
-                @include('beyond.coth._selection', [
-                    'table' => $table,
-                    'date' => $date,
-                    'quote' => $quote,
-                ])
             </div>
-        </div>
+
+            <aside class="lg:col-span-2 lg:sticky lg:top-4 self-start">
+                <div class="coth-card rounded-3xl p-6 space-y-4">
+                    <div>
+                        <h2 class="text-lg m-0">Your number</h2>
+                        <p class="text-sm text-white/60 mt-1 m-0">Enter the WhatsApp number, then the code. The drinks stay on the left.</p>
+                    </div>
+                    <div>
+                        <label class="block">
+                            <span class="block text-[11px] uppercase tracking-[0.18em] text-white/55 mb-2">WhatsApp number</span>
+                            <div class="coth-field rounded-2xl flex items-center px-3 py-2 gap-2">
+                                <span class="opacity-80">&#128222;</span>
+                                <div class="coth-country border-r border-white/15 pr-2" id="coth-country">
+                                    <button type="button" class="coth-country-btn" id="coth-country-btn" aria-haspopup="listbox" aria-expanded="false">
+                                        <span id="coth-country-label">Cameroon +237</span>
+                                    </button>
+                                    <div class="coth-country-menu" id="coth-country-menu" hidden>
+                                        <input id="coth-country-search" type="search" placeholder="Search country" autocomplete="off" aria-label="Search country">
+                                        <ul id="coth-country-list" role="listbox"></ul>
+                                    </div>
+                                    <input type="hidden" id="coth-dial" value="237">
+                                </div>
+                                <input id="coth-local" data-wa-phone="off" required inputmode="tel" autocomplete="tel-national" placeholder="WhatsApp number" class="flex-1 bg-transparent outline-none text-white placeholder-white/35 min-w-0">
+                                <input type="hidden" name="phone" id="coth-phone-hidden" value="{{ old('phone') }}">
+                                <button type="button" id="coth-resolve" class="shrink-0 text-xs font-bold uppercase tracking-[0.14em] bg-brand-gold text-[#24160F] rounded-full px-4 py-2">Next</button>
+                            </div>
+                        </label>
+                        <p class="text-xs text-white/50 mt-2">Cameroon is selected. Search for another country if you need it.</p>
+                        <p id="coth-phone-err" class="text-xs text-red-300 mt-2 coth-hidden"></p>
+                    </div>
+                    <div id="coth-otp-box" class="space-y-3">
+                        <label class="block">
+                            <span class="block text-[11px] uppercase tracking-[0.18em] text-white/55 mb-2">WhatsApp code</span>
+                            <div class="coth-field rounded-2xl flex items-center px-4 py-3 gap-3">
+                                <input id="coth-otp" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6-digit code" class="coth-otp-input">
+                                <button type="button" id="coth-otp-go" class="shrink-0 text-xs font-bold uppercase tracking-[0.14em] bg-brand-gold text-[#24160F] rounded-full px-4 py-2">Verify</button>
+                            </div>
+                        </label>
+                        <div class="flex items-center justify-between gap-3">
+                            <p id="coth-otp-err" class="text-xs text-red-300 m-0 coth-hidden"></p>
+                            <button type="button" id="coth-otp-resend" class="text-sm text-brand-gold underline bg-transparent border-0 p-0">Resend code</button>
+                        </div>
+                    </div>
+                </div>
+            </aside>
+        </form>
     </div>
 </div>
 @endsection
@@ -408,7 +386,6 @@
         phoneReady = false;
         hidden.value = '';
         step2.classList.add('coth-hidden');
-        otpBox.classList.add('coth-hidden');
         if (otpInput) otpInput.value = '';
     }
     function nationalDigits(raw, dialCode) {
@@ -635,34 +612,28 @@
         var selectTitle = document.getElementById('coth-select-title');
         if (selectTitle && planLines.length > 1) selectTitle.textContent = planLines.length + ' days';
         if (dateNote) {
-            var note = nights > 1 ? (nights + ' open days · ' + stayPct + '% off') : 'One-day reservation';
+            var note = nights > 1 ? (nights + ' open days') : 'One-day reservation';
             if (stay && stay.closed && stay.closed.length) note += ' · ' + stay.closed.join(', ') + ' closed, not charged';
             dateNote.textContent = note;
         }
         var stayLine = document.getElementById('coth-stay-line');
         if (stayLine && stay) {
-            var line = nights > 1
-                ? (planLines.length
-                    ? ('These days are paid together (' + stay.label + '), ' + stayPct + '% off.')
-                    : ('The table is held for ' + nights + ' open days (' + stay.label + '), ' + stayPct + '% off.'))
-                : 'One day at the standard price. Add more days for a discount, from 5% for 2 days up to 35% for 8.';
+            var line = 'Deposit is 25,000 XAF per table per day.';
             if (stay.closed && stay.closed.length) {
                 line += ' ' + stay.closed.join(' and ') + (stay.closed.length > 1 ? ' are' : ' is') + ' closed and not charged.';
             }
             stayLine.textContent = line;
         }
-        var tableCount = 1;
+        var tableDays = nights;
         if (planLines.length) {
-            var seenTables = {};
+            tableDays = 0;
             planLines.forEach(function (line) {
                 var codes = line.codes && line.codes.length ? line.codes : [line.table];
-                codes.forEach(function (code) { seenTables[code] = true; });
+                tableDays += codes.length || 1;
             });
-            tableCount = Object.keys(seenTables).length || 1;
         }
-        var deposit = Math.ceil(bookingTotal * depositPct / 100);
-        var depositFloor = 25000 * tableCount;
-        if (deposit < depositFloor) deposit = depositFloor;
+        if (tableDays < 1) tableDays = 1;
+        var deposit = 25000 * tableDays;
         if (bookingTotal > 0 && deposit > bookingTotal) deposit = bookingTotal;
         var balance = Math.max(0, bookingTotal - deposit);
 
@@ -701,7 +672,7 @@
             if (typed < deposit) {
                 if (customErr) { customErr.textContent = 'Minimum is ' + fmt(deposit) + ' FCFA.'; customErr.classList.remove('coth-hidden'); }
             } else if (typed > bookingTotal) {
-                if (customErr) { customErr.textContent = 'Maximum is ' + fmt(bookingTotal) + ' FCFA.'; customErr.classList.remove('coth-hidden'); }
+                if (customErr) { customErr.textContent = 'That amount is above this reservation.'; customErr.classList.remove('coth-hidden'); }
             } else if (customErr) {
                 customErr.classList.add('coth-hidden');
             }

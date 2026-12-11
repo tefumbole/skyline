@@ -95,10 +95,10 @@ class CothReservationTest extends TestCase
 
         $this->assertSame(0, $discounted['discount_amount']);
         $this->assertSame(500000, $discounted['final_price']);
-        $this->assertSame(100000, $discounted['deposit_due']);
+        $this->assertSame(25000, $discounted['deposit_due']);
         $this->assertSame(0, $regular['discount_amount']);
         $this->assertSame(500000, $regular['final_price']);
-        $this->assertSame(100000, $regular['deposit_due']);
+        $this->assertSame(25000, $regular['deposit_due']);
         $this->assertSame(0, $after['discount_amount']);
         foreach (['2026-12-26', '2026-12-27', '2026-12-30'] as $date) {
             $this->assertSame(0, $pricing->quote(500000, $date, $settings)['discount_amount']);
@@ -148,7 +148,7 @@ class CothReservationTest extends TestCase
         $reservation = $service->hold($table, '2026-12-26', $this->guest('full'));
         $this->assertSame(0, (int) $reservation->discount_amount);
         $this->assertSame(1000000, (int) $reservation->final_price);
-        $this->assertSame(200000, (int) $reservation->deposit_due);
+        $this->assertSame(25000, (int) $reservation->deposit_due);
 
         $table->price = 1000;
         $table->save();
@@ -222,8 +222,8 @@ class CothReservationTest extends TestCase
         $this->assertSame(1600000, (int) $reservation->final_price);
         $this->assertSame(200000, (int) $reservation->extra_chairs_amount);
         $this->assertSame(1800000, (int) $reservation->booking_total);
-        $this->assertSame(360000, (int) $reservation->deposit_due);
-        $this->assertSame(360000, (int) $reservation->amount_due);
+        $this->assertSame(125000, (int) $reservation->deposit_due);
+        $this->assertSame(125000, (int) $reservation->amount_due);
         $label = $reservation->stayLabel();
         $this->assertNotFalse(strpos($label, '5 open days'));
         $this->assertNotFalse(strpos($label, '20% off'));

@@ -33,7 +33,7 @@ class SkylineGuestGuideTest extends TestCase
         $this->assertSame(75000, $quote['extra_chair_rate']);
         $this->assertSame(150000, $quote['extra_chairs_amount']);
         $this->assertSame(630000, $quote['booking_total']);
-        $this->assertSame(126000, $quote['deposit_due']);
+        $this->assertSame(25000, $quote['deposit_due']);
     }
 
     public function test_a_night_outside_the_discount_list_keeps_the_table_price()
@@ -50,7 +50,7 @@ class SkylineGuestGuideTest extends TestCase
 
         $this->assertSame(0, $quote['discount_amount']);
         $this->assertSame(600000, $quote['booking_total']);
-        $this->assertSame(120000, $quote['deposit_due']);
+        $this->assertSame(25000, $quote['deposit_due']);
     }
 
     public function test_event_dates_skip_28_and_29_december()

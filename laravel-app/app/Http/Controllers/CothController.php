@@ -698,18 +698,21 @@ class CothController extends Controller
         foreach (\App\Support\CountryDialCodes::all() as $code => $label) {
             $dial = ltrim((string) $code, '+');
             $name = trim((string) preg_replace('/\s*\(\+\d+\)\s*$/', '', (string) $label));
+            if ($dial === '1') {
+                $name = 'USA';
+            }
             $rows[] = [
                 'dial' => $dial,
                 'name' => $name,
                 'flag' => isset($flags[$dial]) ? $flags[$dial] : '',
             ];
         }
-        usort($rows, function ($a, $b) {
-            if ($a['dial'] === '237') {
-                return -1;
-            }
-            if ($b['dial'] === '237') {
-                return 1;
+        $priority = array('237' => 0, '1' => 1, '27' => 2);
+        usort($rows, function ($a, $b) use ($priority) {
+            $pa = isset($priority[$a['dial']]) ? $priority[$a['dial']] : 100;
+            $pb = isset($priority[$b['dial']]) ? $priority[$b['dial']] : 100;
+            if ($pa !== $pb) {
+                return $pa - $pb;
             }
 
             return strcasecmp($a['name'], $b['name']);

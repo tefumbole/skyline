@@ -108,7 +108,7 @@ class CothPricing
         $chairsDiscount = intdiv($chairsGross * $percent, 100);
         $chairsAmount = $chairsGross - $chairsDiscount;
         $bookingTotal = $tableFinal + $chairsAmount;
-        $deposit = $this->depositFor($bookingTotal, (int) $settings->deposit_percent, 1);
+        $deposit = $this->depositFor($bookingTotal, (int) $settings->deposit_percent, $days);
 
         return [
             'list_price' => $list,
@@ -172,11 +172,7 @@ class CothPricing
         $chairsDiscount = intdiv($chairsGross * $percent, 100);
         $chairsAmount = $chairsGross - $chairsDiscount;
         $bookingTotal = $tableFinal + $chairsAmount;
-        $tableIds = array();
-        foreach ($lines as $line) {
-            $tableIds[(int) $line['table']->id] = true;
-        }
-        $deposit = $this->depositFor($bookingTotal, (int) $settings->deposit_percent, count($tableIds));
+        $deposit = $this->depositFor($bookingTotal, (int) $settings->deposit_percent, count($lines));
         $uniqueRates = array_values(array_unique($rates));
 
         return [
@@ -230,14 +226,13 @@ class CothPricing
     }
 
     /**
-     * Deposit is the percentage of the booking, and never below 25,000 FCFA per table.
+     * Deposit is 25,000 FCFA for each table on each day. The percent is unused.
      */
     public function depositFor($bookingTotal, $percent, $tableCount)
     {
         $total = (int) $bookingTotal;
         $tables = max(1, (int) $tableCount);
-        $percentDue = (int) ceil($total * (int) $percent / 100);
-        $due = max($percentDue, 25000 * $tables);
+        $due = 25000 * $tables;
         if ($total > 0 && $due > $total) {
             $due = $total;
         }

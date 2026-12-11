@@ -81,6 +81,7 @@
     .pos-south { grid-area: south; }
     .pos-west { grid-area: west; }
     .pos-east { grid-area: east; }
+    .lounge-side { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; }
     .lounge-piece { position: relative; margin: 0; line-height: 0; }
     .lounge-piece img, .lounge-table {
         display: block; width: 100%; height: auto;
@@ -117,6 +118,13 @@
     .coth-sets.is-pair .lounge-table { width: 84px; }
     .coth-sets.is-pair .lounge-nums b { width: 16px; height: 16px; font-size: 10px; }
     .coth-sets.is-pair .lounge-join { width: 22px; }
+    /* Larger parties: couches stack along one long table. */
+    .coth-sets.is-big .lounge { align-items: stretch; }
+    .coth-sets.is-big .lounge-piece.is-couch { width: 128px; }
+    .coth-sets.is-big .lounge-piece.is-chair { width: 72px; }
+    .coth-sets.is-big .lounge-table { width: 116px; height: 100%; object-fit: fill; align-self: stretch; }
+    .coth-sets.is-big .lounge-nums b { width: 16px; height: 16px; font-size: 10px; }
+    .coth-sets.is-big .lounge-side { gap: 6px; }
     @media (max-width: 640px) {
         .lounge-piece.is-couch { width: 112px; }
         .lounge-piece.is-chair { width: 67px; }
@@ -272,9 +280,9 @@
                     <p class="text-brand-gold text-sm m-0 mb-1">{{ $nightTitle }}</p>
                 @endif
                 @if ($planCount > 1)
-                    <p class="text-white/60 text-sm m-0">Day {{ $planIndex + 1 }} of {{ $planCount }}. Say how many people are coming this day. One to six share one table. Seven to twelve use two linked tables. You pay once, with {{ ($planCount - 1) * 5 }}% off.</p>
+                    <p class="text-white/60 text-sm m-0">Day {{ $planIndex + 1 }} of {{ $planCount }}. Say how many people are coming this day. Up to 15 people share one table. You pay once, with {{ ($planCount - 1) * 5 }}% off.</p>
                 @else
-                    <p class="text-white/60 text-sm m-0">Say how many people are coming. One to six share one table. Seven to twelve use two linked tables. Drinks come next.</p>
+                    <p class="text-white/60 text-sm m-0">Say how many people are coming. Up to 15 people share one table. Drinks come next.</p>
                 @endif
                 @if ($planCount > 1)
                     <div class="flex flex-wrap gap-3 mt-4">
@@ -350,7 +358,7 @@
                     <label class="coth-people">
                         <span class="text-white/70 text-sm">People this day</span>
                         <button type="button" id="coth-less" aria-label="Fewer people">−</button>
-                        <input id="coth-people" name="people" type="number" inputmode="numeric" min="1" max="12" value="{{ $savedHere > 0 ? $savedHere : '' }}" placeholder="0" aria-label="Number of people">
+                        <input id="coth-people" name="people" type="number" inputmode="numeric" min="1" max="15" value="{{ $savedHere > 0 ? $savedHere : '' }}" placeholder="0" aria-label="Number of people">
                         <button type="button" id="coth-more" aria-label="More people">+</button>
                     </label>
                     <button class="coth-next" type="submit" id="coth-next" disabled>{{ $anotherDay ? 'Next day' : 'Choose drinks' }}</button>
@@ -521,18 +529,28 @@ document.querySelectorAll('.coth-fold').forEach(function (btn) {
     var next = document.getElementById('coth-next');
     var form = document.getElementById('coth-seat-form');
     if (!input || !sets) return;
-    function split(n) {
-        if (n < 7) return [n];
-        return [6, n - 6];
+    // One table seats the whole party. Up to six keep the simple square set;
+    // from seven, couches are added along the long sides of the same table.
+    function couchSeats(seats) {
+        var list = [];
+        while (seats > 0) { var take = seats >= 2 ? 2 : 1; list.push(take); seats -= take; }
+        return list;
     }
     function plan(n) {
-        if (n === 1) return { north: 'chair' };
-        if (n === 2) return { west: 'couch' };
-        if (n === 3) return { west: 'couch', north: 'chair' };
-        if (n === 4) return { west: 'couch', east: 'couch' };
-        if (n === 5) return { west: 'couch', east: 'couch', north: 'chair' };
-        if (n >= 6) return { west: 'couch', east: 'couch', north: 'chair', south: 'chair' };
-        return {};
+        if (n <= 6) {
+            var p = {};
+            if (n === 1) { p.north = [1]; }
+            else if (n === 2) { p.west = [2]; }
+            else if (n === 3) { p.west = [2]; p.north = [1]; }
+            else if (n === 4) { p.west = [2]; p.east = [2]; }
+            else if (n === 5) { p.west = [2]; p.east = [2]; p.north = [1]; }
+            else if (n === 6) { p.west = [2]; p.east = [2]; p.north = [1]; p.south = [1]; }
+            return p;
+        }
+        var r = n - 2;
+        var westSeats = Math.ceil(r / 2);
+        var eastSeats = r - westSeats;
+        return { north: [1], south: [1], west: couchSeats(westSeats), east: couchSeats(eastSeats) };
     }
     function piece(kind, nums, place) {
         var src = kind === 'couch'
@@ -541,22 +559,26 @@ document.querySelectorAll('.coth-fold').forEach(function (btn) {
         var marks = '';
         var i;
         for (i = 0; i < nums.length; i++) marks += '<b>' + nums[i] + '</b>';
-        var label = kind === 'couch' ? 'Couch for two' : 'Chair';
+        var label = kind === 'couch' ? 'Couch' : 'Chair';
         return '<figure class="lounge-piece is-' + kind + ' face-' + place + '"><img src="' + src + '" alt="' + label + '"><span class="lounge-nums">' + marks + '</span></figure>';
     }
-    function table(count, start) {
+    function table(count) {
         var seats = plan(count);
         var order = ['north', 'south', 'west', 'east'];
         var assigned = {};
-        var cursor = start;
+        var cursor = 1;
         order.forEach(function (place) {
-            if (!seats[place]) return;
-            var total = seats[place] === 'couch' ? 2 : 1;
-            var nums = [];
-            var i;
-            for (i = 0; i < total; i++) nums.push(cursor + i);
-            cursor += total;
-            assigned[place] = '<div class="lounge-side pos-' + place + '">' + piece(seats[place], nums, place) + '</div>';
+            var list = seats[place];
+            if (!list || !list.length) return;
+            var kind = (place === 'north' || place === 'south') ? 'chair' : 'couch';
+            var html = '';
+            list.forEach(function (seatCount) {
+                var nums = [];
+                var i;
+                for (i = 0; i < seatCount; i++) { nums.push(cursor); cursor++; }
+                html += piece(kind, nums, place);
+            });
+            assigned[place] = '<div class="lounge-side pos-' + place + '">' + html + '</div>';
         });
         function slot(place) { return assigned[place] || ''; }
         return '<div class="lounge">'
@@ -568,25 +590,16 @@ document.querySelectorAll('.coth-fold').forEach(function (btn) {
     function draw() {
         var n = parseInt(input.value, 10);
         if (isNaN(n) || n < 1) {
-            sets.classList.remove('is-pair');
-            sets.innerHTML = table(0, 1);
+            sets.classList.remove('is-big');
+            sets.innerHTML = table(0);
             note.textContent = 'The table is empty. Say how many people are coming this day.';
             next.disabled = true;
             return;
         }
-        if (n > 12) { n = 12; input.value = '12'; }
-        var groups = split(n);
-        var html = groups.length > 1 ? '<div class="lounge-row">' : '';
-        var start = 1;
-        sets.classList.toggle('is-pair', groups.length > 1);
-        groups.forEach(function (count, index) {
-            if (index > 0) html += '<div class="lounge-join" aria-hidden="true"></div>';
-            html += table(count, start);
-            start += count;
-        });
-        if (groups.length > 1) html += '</div>';
-        sets.innerHTML = html;
-        note.textContent = n + (n === 1 ? ' person' : ' people') + ' · ' + (groups.length === 1 ? 'one table' : 'two linked tables');
+        if (n > 15) { n = 15; input.value = '15'; }
+        sets.classList.toggle('is-big', n > 6);
+        sets.innerHTML = table(n);
+        note.textContent = n + (n === 1 ? ' person' : ' people') + ' · one table';
         next.disabled = false;
     }
     document.getElementById('coth-less').addEventListener('click', function () {
@@ -596,20 +609,20 @@ document.querySelectorAll('.coth-fold').forEach(function (btn) {
     });
     document.getElementById('coth-more').addEventListener('click', function () {
         var n = parseInt(input.value, 10);
-        input.value = String(isNaN(n) || n < 1 ? 1 : Math.min(12, n + 1));
+        input.value = String(isNaN(n) || n < 1 ? 1 : Math.min(15, n + 1));
         draw();
     });
     input.addEventListener('input', draw);
     form.addEventListener('submit', function (event) {
         var n = parseInt(input.value, 10);
-        if (isNaN(n) || n < 1 || n > 12) event.preventDefault();
+        if (isNaN(n) || n < 1 || n > 15) event.preventDefault();
     });
     document.querySelectorAll('[data-coth-day]').forEach(function (link) {
         link.addEventListener('click', function (event) {
             var target = link.getAttribute('data-coth-day');
             if (!target || target === form.date.value) return;
             var n = parseInt(input.value, 10);
-            if (isNaN(n) || n < 1 || n > 12) return;
+            if (isNaN(n) || n < 1 || n > 15) return;
             event.preventDefault();
             document.getElementById('coth-goto').value = target;
             form.submit();

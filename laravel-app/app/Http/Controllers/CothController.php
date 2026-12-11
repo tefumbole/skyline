@@ -129,9 +129,9 @@ class CothController extends Controller
         $date = (string) $request->query('date');
         $people = (int) $request->query('people');
         $back = ['date' => $date, 'dates' => implode(',', $dates)];
-        if (! in_array($date, $dates, true) || $people < 1 || $people > 12) {
+        if (! in_array($date, $dates, true) || $people < 1 || $people > 15) {
             return redirect()->route('coth.tables', $back)
-                ->with('not_permitted', 'Choose from 1 to 12 people for this day.');
+                ->with('not_permitted', 'Choose from 1 to 15 people for this day.');
         }
         $tables = $this->tablesForParty($date, $people);
         if (! count($tables)) {
@@ -186,39 +186,44 @@ class CothController extends Controller
 
     protected function seatSplit($people)
     {
-        $people = (int) $people;
-        if ($people < 7) {
-            return [$people];
-        }
-
-        return [6, $people - 6];
+        return [(int) $people];
     }
 
     protected function tablesForParty($date, $people)
     {
         $openIds = CothSlot::whereDate('event_date', $date)->where('status', 'open')->where('is_enabled', 1)->pluck('coth_table_id');
         $pool = CothTable::whereIn('id', $openIds)->where('is_active', 1)->orderBy('capacity')->orderBy('price')->orderBy('code')->get();
-        $used = [];
-        $chosen = [];
-        foreach ($this->seatSplit($people) as $seats) {
-            $found = null;
+        if ($pool->isEmpty()) {
+            return [];
+        }
+        $people = (int) $people;
+
+        // One table hosts the whole party. Prefer the smallest table that already
+        // seats everyone; if the party is larger than any single table, take the
+        // table with the most seats (cheapest, then code).
+        $found = null;
+        foreach ($pool as $table) {
+            if ((int) $table->capacity >= $people) {
+                $found = $table;
+                break;
+            }
+        }
+        if (! $found) {
+            $maxCap = 0;
             foreach ($pool as $table) {
-                if (isset($used[$table->id])) {
-                    continue;
+                if ((int) $table->capacity > $maxCap) {
+                    $maxCap = (int) $table->capacity;
                 }
-                if ((int) $table->capacity >= (int) $seats) {
+            }
+            foreach ($pool as $table) {
+                if ((int) $table->capacity === $maxCap) {
                     $found = $table;
                     break;
                 }
             }
-            if (! $found) {
-                return [];
-            }
-            $used[$found->id] = true;
-            $chosen[] = $found;
         }
 
-        return $chosen;
+        return $found ? [$found] : [];
     }
 
     protected function partySizes($date, $settings, CothPricing $pricing)

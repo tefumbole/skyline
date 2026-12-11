@@ -163,7 +163,23 @@
                     @endif
                 </div>
 
-                @include('beyond.coth._drinks', ['drinkGroups' => $drinkGroups])
+                @if (! empty($planMode) && count($planLines) > 1)
+                    <div>
+                        <span class="block text-[11px] uppercase tracking-[0.18em] text-white/55 mb-2">Drinks for each day</span>
+                        <div class="flex flex-wrap gap-2" id="coth-drink-days">
+                            @foreach ($planLines as $index => $line)
+                                <button type="button" class="coth-day {{ $index === 0 ? 'is-on' : '' }}" data-drink-day="{{ $line['date'] }}">{{ \Carbon\Carbon::parse($line['date'])->format('j M') }}</button>
+                            @endforeach
+                        </div>
+                    </div>
+                    @foreach ($planLines as $index => $line)
+                        <div class="{{ $index === 0 ? '' : 'coth-hidden' }}" data-drink-panel="{{ $line['date'] }}">
+                            @include('beyond.coth._drinks', ['drinkGroups' => $drinkGroups, 'drinkDay' => $line['date'], 'picked' => old('drinks.'.$line['date'], [])])
+                        </div>
+                    @endforeach
+                @else
+                    @include('beyond.coth._drinks', ['drinkGroups' => $drinkGroups])
+                @endif
 
                 <div>
                     <h2 class="text-lg mt-2 mb-1">Your details</h2>

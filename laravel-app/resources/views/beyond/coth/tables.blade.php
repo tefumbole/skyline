@@ -72,6 +72,29 @@
     .coth-next { padding: 12px 18px; background: #F0D078; color: #1A1008; }
     .coth-next:disabled { opacity: .45; }
     .coth-seat-note { margin: 0; color: rgba(246,239,228,.7); font-size: 14px; }
+    .lounge { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+    .lounge-couch {
+        display: flex; gap: 8px; justify-content: center; align-items: flex-end; min-width: 168px; min-height: 46px;
+        padding: 8px 14px 6px; background: linear-gradient(180deg, #7a4e32 0%, #4a2c1c 70%, #3a2216 100%);
+        border-radius: 26px 26px 14px 14px; box-shadow: inset 0 -7px 0 #c6a15b, 0 8px 14px rgba(0,0,0,.35);
+    }
+    .lounge-couch.is-empty { min-width: 210px; min-height: 42px; }
+    .lounge-seat {
+        width: 34px; height: 26px; border-radius: 10px 10px 5px 5px;
+        background: linear-gradient(180deg, #f6efe4, #d7c4a4); color: #3a2216;
+        display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 800;
+        box-shadow: 0 2px 0 rgba(90,50,24,.35);
+    }
+    .lounge-table {
+        width: 210px; height: 48px; border-radius: 4px; position: relative;
+        background:
+            linear-gradient(115deg, rgba(255,255,255,.08), transparent 28%, rgba(0,0,0,.18) 46%, transparent 62%),
+            linear-gradient(160deg, #6a5346, #2b211c 42%, #7a6252 68%, #1a1411);
+        border: 2px solid #c6a15b; box-shadow: 0 7px 0 #8d6a34, 0 12px 16px rgba(0,0,0,.4);
+        display: flex; align-items: center; justify-content: center; gap: 10px;
+    }
+    .lounge-ice { width: 14px; height: 18px; border-radius: 2px 2px 4px 4px; background: linear-gradient(#f4efe4, #c6a15b); }
+    .lounge-glass { width: 8px; height: 14px; border-radius: 0 0 4px 4px; border: 1px solid rgba(246,239,228,.8); border-top: 0; }
     .coth-exp-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
     .coth-wrap.is-fit .coth-exp-grid { flex: 1 1 auto; min-height: 0; gap: 12px; }
     .coth-exp-card {
@@ -239,7 +262,7 @@
                                 }
                             @endphp
                             <div class="inline-flex items-center rounded-full border {{ $planDate === $date ? 'border-brand-gold text-brand-gold' : 'border-white/30 text-white/85' }}" style="font-size:1.05rem;">
-                                <a href="{{ route('coth.tables', ['date' => $planDate, 'dates' => $datesQuery, 'section' => $section ? $section->code : null]) }}" class="px-4 py-2.5 font-semibold no-underline" style="color:inherit;">{{ $planLabel }}</a>
+                                <a href="{{ route('coth.tables', ['date' => $planDate, 'dates' => $datesQuery, 'section' => $section ? $section->code : null]) }}" data-coth-day="{{ $planDate }}" class="coth-day-jump px-4 py-2.5 font-semibold no-underline" style="color:inherit;">{{ $planLabel }}</a>
                                 @if (! $planPicked)
                                     <a href="{{ route('coth.drop-day', ['drop' => $planDate, 'date' => $date, 'dates' => $datesQuery, 'section' => $section ? $section->code : null]) }}" class="mr-2 inline-flex items-center justify-center rounded-full border border-current font-semibold" style="width:1.85rem;height:1.85rem;line-height:1;" aria-label="Remove {{ \Carbon\Carbon::parse($planDate)->format('j F') }}">×</a>
                                 @endif
@@ -272,10 +295,21 @@
         @if (session('not_permitted'))<div class="mt-4 rounded-xl border border-red-400/40 bg-red-500/10 px-4 py-3 text-sm">{{ session('not_permitted') }}</div>@endif
 
         @if (! $section)
+            @php
+                $savedHere = (int) (($planPeople[$date] ?? 0));
+                $anotherDay = false;
+                foreach ($planDates as $planDate) {
+                    if ($planDate !== $date && empty($planPicks[$planDate])) {
+                        $anotherDay = true;
+                        break;
+                    }
+                }
+            @endphp
             <h2 class="coth-exp-h">How many people?</h2>
             <form class="coth-seat-form" method="get" action="{{ route('coth.party') }}" id="coth-seat-form">
                 <input type="hidden" name="date" value="{{ $date }}">
                 <input type="hidden" name="dates" value="{{ $datesQuery }}">
+                <input type="hidden" name="goto" id="coth-goto" value="">
                 <div class="coth-room" id="coth-room" aria-live="polite">
                     <div class="coth-sets" id="coth-sets"></div>
                 </div>
@@ -284,10 +318,10 @@
                     <label class="coth-people">
                         <span class="text-white/70 text-sm">People this day</span>
                         <button type="button" id="coth-less" aria-label="Fewer people">−</button>
-                        <input id="coth-people" name="people" type="number" inputmode="numeric" min="1" max="12" value="" placeholder="0" aria-label="Number of people">
+                        <input id="coth-people" name="people" type="number" inputmode="numeric" min="1" max="12" value="{{ $savedHere > 0 ? $savedHere : '' }}" placeholder="0" aria-label="Number of people">
                         <button type="button" id="coth-more" aria-label="More people">+</button>
                     </label>
-                    <button class="coth-next" type="submit" id="coth-next" disabled>Continue</button>
+                    <button class="coth-next" type="submit" id="coth-next" disabled>{{ $anotherDay ? 'Next day' : 'Choose drinks' }}</button>
                 </div>
                 <p class="coth-seat-note">The minimum deposit is 25,000 XAF per table.</p>
             </form>
@@ -465,22 +499,21 @@ document.querySelectorAll('.coth-fold').forEach(function (btn) {
         if (first > 6) first = 6;
         return [first, n - first];
     }
-    function people(count, start) {
+    function pillows(count, start) {
         var html = '';
         var i;
         for (i = 0; i < count; i++) {
-            html += '<span class="coth-person"><i></i><b>' + (start + i) + '</b></span>';
+            html += '<span class="lounge-seat"><b>' + (start + i) + '</b></span>';
         }
         return html;
     }
     function table(count, start) {
-        var edge = sides(count);
-        return '<div class="coth-set">'
-            + '<div class="coth-side top">' + people(edge[0], start) + '</div>'
-            + '<div class="coth-side left">' + people(edge[3], start + edge[0]) + '</div>'
-            + '<div class="coth-rect"></div>'
-            + '<div class="coth-side right">' + people(edge[1], start + edge[0] + edge[3]) + '</div>'
-            + '<div class="coth-side bottom">' + people(edge[2], start + edge[0] + edge[3] + edge[1]) + '</div>'
+        var top = count < 1 ? 0 : Math.ceil(count / 2);
+        var bottom = count - top;
+        return '<div class="lounge">'
+            + '<div class="lounge-couch' + (top ? '' : ' is-empty') + '">' + pillows(top, start) + '</div>'
+            + '<div class="lounge-table" aria-hidden="true"><span class="lounge-ice"></span><span class="lounge-glass"></span><span class="lounge-glass"></span></div>'
+            + (bottom ? '<div class="lounge-couch">' + pillows(bottom, start + top) + '</div>' : '')
             + '</div>';
     }
     function draw() {
@@ -517,6 +550,17 @@ document.querySelectorAll('.coth-fold').forEach(function (btn) {
     form.addEventListener('submit', function (event) {
         var n = parseInt(input.value, 10);
         if (isNaN(n) || n < 1 || n > 12) event.preventDefault();
+    });
+    document.querySelectorAll('[data-coth-day]').forEach(function (link) {
+        link.addEventListener('click', function (event) {
+            var target = link.getAttribute('data-coth-day');
+            if (!target || target === form.date.value) return;
+            var n = parseInt(input.value, 10);
+            if (isNaN(n) || n < 1 || n > 12) return;
+            event.preventDefault();
+            document.getElementById('coth-goto').value = target;
+            form.submit();
+        });
     });
     draw();
 })();

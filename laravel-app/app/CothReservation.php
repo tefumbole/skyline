@@ -53,8 +53,43 @@ class CothReservation extends Model
     public function drinkCodes()
     {
         $decoded = json_decode((string) $this->drink_choices, true);
+        if (! is_array($decoded)) {
+            return array();
+        }
+        $flat = array();
+        $nested = false;
+        foreach ($decoded as $value) {
+            if (! is_array($value)) {
+                continue;
+            }
+            $nested = true;
+            foreach ($value as $code) {
+                $flat[] = $code;
+            }
+        }
+        if ($nested) {
+            return array_values(array_unique($flat));
+        }
 
-        return is_array($decoded) ? array_values($decoded) : array();
+        return array_values($decoded);
+    }
+
+    public function drinksByDay()
+    {
+        $decoded = json_decode((string) $this->drink_choices, true);
+        if (! is_array($decoded)) {
+            return array();
+        }
+        $catalog = app(\App\Services\Coth\CothDrinkCatalog::class);
+        $days = array();
+        foreach ($decoded as $key => $value) {
+            if (! is_array($value) || ! preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $key)) {
+                continue;
+            }
+            $days[(string) $key] = $catalog->resolve(array_values($value));
+        }
+
+        return $days;
     }
 
     public function selectedDrinks()

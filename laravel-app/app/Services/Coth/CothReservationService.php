@@ -779,9 +779,23 @@ class CothReservationService
         if (! Schema::hasColumn('coth_reservations', 'drink_choices')) {
             return array();
         }
-        $codes = app(CothDrinkCatalog::class)->codes(isset($guest['drinks']) ? $guest['drinks'] : array());
+        $picked = isset($guest['drinks']) ? $guest['drinks'] : array();
+        if (! is_array($picked)) {
+            return array('drink_choices' => json_encode(array()));
+        }
+        $catalog = app(CothDrinkCatalog::class);
+        $byDay = array();
+        foreach ($picked as $key => $value) {
+            if (! is_array($value) || ! preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $key)) {
+                continue;
+            }
+            $byDay[(string) $key] = $catalog->codes($value);
+        }
+        if (count($byDay)) {
+            return array('drink_choices' => json_encode($byDay));
+        }
 
-        return array('drink_choices' => json_encode($codes));
+        return array('drink_choices' => json_encode($catalog->codes($picked)));
     }
 
     protected function sendArrivalQr(CothReservation $reservation, $table)
@@ -837,12 +851,25 @@ class CothReservationService
                 $lines[] = '• The deposit is non-refundable.';
             }
             $lines[] = '• View: '.$reservation->publicUrl();
-            $drinkNames = array();
-            foreach ($reservation->selectedDrinks() as $drink) {
-                $drinkNames[] = $drink['name'];
-            }
-            if (count($drinkNames)) {
-                $lines[] = '• Drink of choice: '.implode(', ', $drinkNames);
+            $byDay = $reservation->drinksByDay();
+            if (count($byDay)) {
+                foreach ($byDay as $day => $dayDrinks) {
+                    $names = array();
+                    foreach ($dayDrinks as $drink) {
+                        $names[] = $drink['name'];
+                    }
+                    if (count($names)) {
+                        $lines[] = '• '.Carbon::parse($day)->format('j M').' drinks: '.implode(', ', $names);
+                    }
+                }
+            } else {
+                $drinkNames = array();
+                foreach ($reservation->selectedDrinks() as $drink) {
+                    $drinkNames[] = $drink['name'];
+                }
+                if (count($drinkNames)) {
+                    $lines[] = '• Drink of choice: '.implode(', ', $drinkNames);
+                }
             }
             $lines[] = '• Table number: '.($table ? $table->code : $reservation->coth_table_id);
             $paid = (int) $reservation->amount_paid > 0;

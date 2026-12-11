@@ -171,6 +171,10 @@ class CothController extends Controller
             'extra' => $extra,
             'people' => $head,
         ]);
+        $goto = (string) $request->query('goto');
+        if ($goto !== '' && $goto !== $date && in_array($goto, $dates, true)) {
+            return redirect()->route('coth.tables', ['date' => $goto, 'dates' => implode(',', $dates)]);
+        }
         foreach ($dates as $day) {
             if (empty($picks[$day])) {
                 return redirect()->route('coth.tables', ['date' => $day, 'dates' => implode(',', $dates)]);
@@ -782,8 +786,9 @@ class CothController extends Controller
             'terms' => 'accepted',
             'chairs' => 'nullable|array',
             'chairs.*' => 'nullable|integer|min:0|max:50',
-            'drinks' => 'nullable|array|max:20',
-            'drinks.*' => 'string|max:40',
+            'drinks' => 'nullable|array',
+            'drinks.*' => 'nullable|array|max:20',
+            'drinks.*.*' => 'string|max:40',
         ]);
         $phoneDigits = preg_replace('/\D/', '', (string) $data['phone']);
         $verified = (string) $request->session()->get('coth.verified_phone');

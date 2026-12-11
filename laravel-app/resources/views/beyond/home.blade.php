@@ -151,8 +151,8 @@
             display: flex;
             align-items: center;
             justify-content: space-between;
-            gap: 16px;
-            padding: 10px max(22px, env(safe-area-inset-right)) 10px max(22px, env(safe-area-inset-left));
+            gap: 12px;
+            padding: 6px max(22px, env(safe-area-inset-right)) 6px max(22px, env(safe-area-inset-left));
             background: #140e0a;
             border-bottom: 1px solid rgba(197, 160, 89, 0.45);
         }
@@ -171,14 +171,30 @@
             overflow: hidden;
             background: #07111c;
         }
-        .frame a { display: block; position: absolute; inset: 0; }
-        .poster {
+        .poster-wash {
+            position: absolute;
+            inset: -28px;
+            width: calc(100% + 56px);
+            height: calc(100% + 56px);
+            object-fit: cover;
+            filter: blur(22px) brightness(0.42);
+            transform: scale(1.06);
+            pointer-events: none;
+        }
+        .frame a {
             position: absolute;
             inset: 0;
-            width: 100%;
-            height: 100%;
-            max-width: none;
-            object-fit: cover;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 8px 12px;
+        }
+        .poster {
+            width: auto;
+            height: auto;
+            max-width: 100%;
+            max-height: 100%;
+            object-fit: contain;
             object-position: center center;
             display: block;
         }
@@ -288,8 +304,11 @@
                 padding: 6px 2px;
                 border-top: 1px solid rgba(225, 179, 104, 0.28);
             }
-            .count-bar { flex-wrap: wrap; gap: 8px 16px; padding-left: max(16px, env(safe-area-inset-left)); padding-right: max(16px, env(safe-area-inset-right)); }
-            .count-bar p { font-size: 15px; }
+            .count-bar { gap: 8px; padding: 6px max(12px, env(safe-area-inset-right)) 6px max(12px, env(safe-area-inset-left)); }
+            .count-bar p { font-size: 13px; }
+            .count-bar .sky-count b { font-size: 16px; }
+            .count-bar .sky-count small { font-size: 8px; }
+            .frame a { padding: 4px 8px; }
         }
         @media (max-width: 420px) {
             .event { font-size: 11px; letter-spacing: 0.06em; }
@@ -320,8 +339,9 @@
             </div>
         </div>
         <div class="frame">
+            <img class="poster-wash" src="{{ url('public/branding/chill-on-the-hill.jpg') }}?v=fit" alt="" width="1024" height="682" aria-hidden="true">
             <a href="{{ route('coth.index') }}" aria-label="Reserve Chill on the Hill">
-                <img class="poster" src="{{ url('public/branding/chill-on-the-hill.jpg') }}?v=fill" width="1024" height="682" alt="Chill on the Hill, 24 December 2026 to 2 January 2027. Scan to reserve.">
+                <img class="poster" src="{{ url('public/branding/chill-on-the-hill.jpg') }}?v=fit" width="1024" height="682" alt="Chill on the Hill, 24 December 2026 to 2 January 2027. Scan to reserve.">
             </a>
         </div>
     </main>

@@ -943,10 +943,11 @@ class SaleController extends Controller
             Product_Sale::create($product_sale);
         }
         try {
-            $mayPlace = auth()->check() && (
+            $serviceType = (string) $request->input('service_type');
+            $mayPlace = in_array($serviceType, ['dine_in', 'take_away'], true) || (auth()->check() && (
                 \App\Services\Restaurant\RestaurantAccess::can(auth()->user(), 'sales-add')
                 || \App\Services\Restaurant\RestaurantAccess::can(auth()->user(), 'waiter-orders')
-            );
+            ));
             if ($mayPlace && (! isset($data['sale_status']) || (int) $data['sale_status'] !== 3)) {
                 app(\App\Services\Restaurant\RestaurantOrderService::class)->attachFromRequest($lims_sale_data, $request);
             }

@@ -14,8 +14,13 @@ use Illuminate\Support\Facades\Schema;
 
 class OrderSubmissionService
 {
-    /** @var int|null */
-    protected $transactionFloor;
+    /**
+     * Shared across instances. open() and commit() are often resolved separately,
+     * and a fresh instance was leaving the sale transaction uncommitted.
+     *
+     * @var int|null
+     */
+    protected static $transactionFloor;
 
     public function tenantId()
     {
@@ -101,7 +106,7 @@ class OrderSubmissionService
      */
     public function open(Request $request, array $data)
     {
-        $this->transactionFloor = DB::transactionLevel();
+        self::$transactionFloor = DB::transactionLevel();
         if (! Schema::hasTable('order_submissions')) {
             DB::beginTransaction();
 
@@ -113,14 +118,14 @@ class OrderSubmissionService
         $existing = $this->find($key);
         if ($existing && $existing->status === 'committed' && $existing->sale_id
             && hash_equals((string) $existing->payload_hash, (string) $hash)) {
-            $this->transactionFloor = null;
+            self::$transactionFloor = null;
 
             return ['response' => $this->replay($request, $existing, $hash), 'submission' => null];
         }
         if ($existing && $existing->status !== 'committed') {
             $updatedAt = $existing->updated_at ? strtotime((string) $existing->updated_at) : 0;
             if ($updatedAt && $updatedAt >= time() - 90) {
-                $this->transactionFloor = null;
+                self::$transactionFloor = null;
 
                 return ['response' => $this->pendingResponse($request), 'submission' => null];
             }
@@ -176,10 +181,10 @@ class OrderSubmissionService
 
     public function abort()
     {
-        while ($this->transactionFloor !== null && DB::transactionLevel() > $this->transactionFloor) {
+        while (self::$transactionFloor !== null && DB::transactionLevel() > self::$transactionFloor) {
             DB::rollBack();
         }
-        $this->transactionFloor = null;
+        self::$transactionFloor = null;
     }
 
     public function find($key)
@@ -295,9 +300,9 @@ class OrderSubmissionService
 
     protected function releaseCommit()
     {
-        while ($this->transactionFloor !== null && DB::transactionLevel() > $this->transactionFloor) {
+        while (self::$transactionFloor !== null && DB::transactionLevel() > self::$transactionFloor) {
             DB::commit();
         }
-        $this->transactionFloor = null;
+        self::$transactionFloor = null;
     }
 }

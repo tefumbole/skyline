@@ -628,12 +628,22 @@ class SaleController extends Controller
         $posGuarded = false;
         $posSubmission = null;
         if (! empty($data['pos']) && empty($data['draft'])) {
-            $opened = app(\App\Services\Sales\OrderSubmissionService::class)->open($request, $data);
-            if (! empty($opened['response'])) {
-                return $opened['response'];
+            try {
+                $opened = app(\App\Services\Sales\OrderSubmissionService::class)->open($request, $data);
+                if (! empty($opened['response'])) {
+                    return $opened['response'];
+                }
+                $posGuarded = true;
+                $posSubmission = isset($opened['submission']) ? $opened['submission'] : null;
+            } catch (\Throwable $checkoutGuardError) {
+                \Log::warning('POS checkout guard skipped: '.$checkoutGuardError->getMessage());
+                try {
+                    app(\App\Services\Sales\OrderSubmissionService::class)->abort();
+                } catch (\Throwable $ignored) {
+                }
+                $posGuarded = false;
+                $posSubmission = null;
             }
-            $posGuarded = true;
-            $posSubmission = $opened['submission'];
         }
         try {
         $lims_sale_data = Sale::create($data);
@@ -1098,11 +1108,15 @@ class SaleController extends Controller
                 $paypal_data['total'] = $total;
                 $response = $provider->setExpressCheckout($paypal_data);
                 if (! empty($posGuarded)) {
-                    app(\App\Services\Messaging\OperationalNotices::class)->queue(
-                        'sale-notice-'.$lims_sale_data->id,
-                        'sale_whatsapp',
-                        ['sale_id' => $lims_sale_data->id]
-                    );
+                    try {
+                        app(\App\Services\Messaging\OperationalNotices::class)->queue(
+                            'sale-notice-'.$lims_sale_data->id,
+                            'sale_whatsapp',
+                            ['sale_id' => $lims_sale_data->id]
+                        );
+                    } catch (\Throwable $noticeError) {
+                        \Log::warning('Sale notice was not queued: '.$noticeError->getMessage());
+                    }
                     app(\App\Services\Sales\OrderSubmissionService::class)->commit($posSubmission, $lims_sale_data);
                     $posGuarded = false;
                 }
@@ -1120,11 +1134,15 @@ class SaleController extends Controller
         }
 
         if (! empty($posGuarded)) {
-            app(\App\Services\Messaging\OperationalNotices::class)->queue(
-                'sale-notice-'.$lims_sale_data->id,
-                'sale_whatsapp',
-                ['sale_id' => $lims_sale_data->id]
-            );
+            try {
+                app(\App\Services\Messaging\OperationalNotices::class)->queue(
+                    'sale-notice-'.$lims_sale_data->id,
+                    'sale_whatsapp',
+                    ['sale_id' => $lims_sale_data->id]
+                );
+            } catch (\Throwable $noticeError) {
+                \Log::warning('Sale notice was not queued: '.$noticeError->getMessage());
+            }
             app(\App\Services\Sales\OrderSubmissionService::class)->commit($posSubmission, $lims_sale_data);
             $posGuarded = false;
         }

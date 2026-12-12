@@ -111,20 +111,41 @@ class OrderSubmissionService
         $key = $this->keyFrom($request);
         $hash = $this->hashPos($data);
         $existing = $this->find($key);
-        if ($existing) {
+        if ($existing && $existing->status === 'committed' && $existing->sale_id
+            && hash_equals((string) $existing->payload_hash, (string) $hash)) {
             $this->transactionFloor = null;
 
             return ['response' => $this->replay($request, $existing, $hash), 'submission' => null];
         }
+        if ($existing && $existing->status !== 'committed') {
+            $updatedAt = $existing->updated_at ? strtotime((string) $existing->updated_at) : 0;
+            if ($updatedAt && $updatedAt >= time() - 90) {
+                $this->transactionFloor = null;
+
+                return ['response' => $this->pendingResponse($request), 'submission' => null];
+            }
+        }
+        if ($existing && $existing->status === 'committed') {
+            $key = 'pos-'.bin2hex(random_bytes(16));
+            session(['pos.checkout.'.(int) Auth::id() => $key]);
+            $existing = null;
+        }
 
         DB::beginTransaction();
         try {
-            $row = new OrderSubmission();
-            $row->cloud_tenant_id = $this->tenantId();
-            $row->idempotency_key = $key;
-            $row->payload_hash = $hash;
+            if ($existing) {
+                $row = $existing;
+                $row->payload_hash = $hash;
+                $row->status = 'pending';
+                $row->sale_id = null;
+            } else {
+                $row = new OrderSubmission();
+                $row->cloud_tenant_id = $this->tenantId();
+                $row->idempotency_key = $key;
+                $row->payload_hash = $hash;
+                $row->status = 'pending';
+            }
             $row->user_id = Auth::id();
-            $row->status = 'pending';
             $row->save();
         } catch (QueryException $e) {
             $this->abort();
@@ -140,10 +161,14 @@ class OrderSubmissionService
 
     public function commit($submission, Sale $sale)
     {
-        if ($submission instanceof OrderSubmission) {
-            $submission->sale_id = $sale->id;
-            $submission->status = 'committed';
-            $submission->save();
+        try {
+            if ($submission instanceof OrderSubmission) {
+                $submission->sale_id = $sale->id;
+                $submission->status = 'committed';
+                $submission->save();
+            }
+        } catch (\Throwable $e) {
+            \Log::warning('POS submission row was not marked committed: '.$e->getMessage());
         }
         $this->releaseCommit();
         session()->forget('pos.checkout.'.(int) Auth::id());

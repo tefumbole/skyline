@@ -8,7 +8,7 @@
         <div class="alert alert-danger alert-dismissible text-center">
             <button type="button" class="close" data-dismiss="alert" aria-label="Close"><span aria-hidden="true">&times;</span></button>{{ $errors->first('phone_number') }}</div>
     @endif
-    @if(session()->pull('pos_cart_clear') || session('pos_confirmed'))
+    @if(session()->pull('pos_cart_clear') || session()->pull('pos_confirmed'))
         <script>
             ['tbody-id','localStorageProductId','localStorageQty','localStorageSaleUnit','localStorageProductCode','localStorageProductDiscount','localStorageTaxRate','localStorageTaxName','localStorageTaxMethod','localStorageTempUnitName','localStorageSaleUnitOperator','localStorageSaleUnitOperationValue','localStorageNetUnitPrice','localStorageTaxValue','localStorageSubTotalUnit','localStorageSubTotal','pos-checkout-key'].forEach(function (key) {
                 localStorage.removeItem(key);
@@ -3814,9 +3814,8 @@
             $('input[name="sale_status"]').val(3);
             $('input[name="paying_amount"]').prop('required',false);
             $('input[name="paid_amount"]').prop('required',false);
-            var rownumber = $('table.order-list tbody tr:last').index();
-            if (rownumber < 0) {
-                alert("Please insert product to order table!")
+            if (!posCartHasLines()) {
+                alert("Please insert product to order table!");
             }
             else
                 $('.payment-form').submit();
@@ -3868,9 +3867,67 @@
             }
         }
 
+        function posRepairOrderRows() {
+            var tbody = document.getElementById('tbody-id');
+            var table = document.getElementById('myTable');
+            if (!tbody || !table) return;
+            var rows = table.getElementsByTagName('tr');
+            var moved = [];
+            for (var i = 0; i < rows.length; i++) {
+                var row = rows[i];
+                if (row.parentNode === tbody) continue;
+                if (row.querySelector('input[name="qty[]"], .product-title, .pos-line-name, input[name="product_id[]"]')) {
+                    moved.push(row);
+                }
+            }
+            for (var j = 0; j < moved.length; j++) {
+                tbody.appendChild(moved[j]);
+            }
+        }
+
+        function posCartHasLines() {
+            posRepairOrderRows();
+            var scopes = [document.getElementById('myTable'), document.getElementById('tbody-id')];
+            var sel = '.pos-line-name, td.product-title, input[name="product_id[]"], input[name="qty[]"]';
+            for (var s = 0; s < scopes.length; s++) {
+                if (!scopes[s] || !scopes[s].querySelector) continue;
+                var found = scopes[s].querySelectorAll(sel);
+                for (var i = 0; i < found.length; i++) {
+                    if (found[i].tagName === 'INPUT' && !String(found[i].value || '').replace(/\s/g, '')) continue;
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        function posKeepLinesInForm(form) {
+            if (!form) return;
+            posRepairOrderRows();
+            var root = document.getElementById('myTable') || document.getElementById('tbody-id');
+            if (!root) return;
+            var old = form.querySelector('[data-pos-line-mirror]');
+            if (old) old.parentNode.removeChild(old);
+            if (form.contains(root)) return;
+            var box = document.createElement('div');
+            box.setAttribute('data-pos-line-mirror', '1');
+            box.style.display = 'none';
+            var inputs = root.querySelectorAll('input[name], select[name], textarea[name]');
+            for (var i = 0; i < inputs.length; i++) {
+                if (!inputs[i].name) continue;
+                var clone = document.createElement('input');
+                clone.type = 'hidden';
+                clone.name = inputs[i].name;
+                clone.value = inputs[i].value;
+                box.appendChild(clone);
+            }
+            if (box.childNodes.length) form.appendChild(box);
+        }
+
         function posLineMissingPrice() {
             var missing = false;
-            $('table.order-list tbody tr .net_unit_price').each(function () {
+            var inputs = $('#myTable .net_unit_price, #tbody-id .net_unit_price');
+            if (!inputs.length) return false;
+            inputs.each(function () {
                 if (moneyNumber($(this).val()) <= 0) missing = true;
             });
             return missing;
@@ -3900,8 +3957,7 @@
         }
 
         function openPosPay(method) {
-            var rownumber = $('table.order-list tbody tr:last').index();
-            if (rownumber < 0) {
+            if (!posCartHasLines()) {
                 alert("Please insert product to order table!");
                 return;
             }
@@ -4021,8 +4077,7 @@
         });
 
         function submitPosSale(paidById, paidAmount) {
-            var rownumber = $('table.order-list tbody tr:last').index();
-            if (rownumber < 0) {
+            if (!posCartHasLines()) {
                 alert("Please insert product to order table!");
                 return;
             }
@@ -4491,12 +4546,12 @@
             $('.selectpicker').selectpicker('refresh');
         }
 
-        function couponDiscount() {
-            var rownumber = $('table.order-list tbody tr:last').index();
-            if (rownumber < 0) {
-                alert("Please insert product to order table!")
+        function couponDiscount(silent) {
+            if (!posCartHasLines()) {
+                if (!silent) alert("Please insert product to order table!");
+                return;
             }
-            else if($("#coupon-code").val() != ''){
+            if($("#coupon-code").val() != ''){
                 valid = 0;
                 $.each(coupon_list, function(key, value) {
                     if($("#coupon-code").val() == value['code']){
@@ -4734,7 +4789,7 @@
             var grand_total = (subtotal + order_tax + shipping_cost) - order_discount;
             $('input[name="grand_total"]').val(grand_total.toFixed(2));
 
-            couponDiscount();
+            couponDiscount(true);
             var coupon_discount = parseFloat($('input[name="coupon_discount"]').val());
             if (!coupon_discount)
                 coupon_discount = 0.00;
@@ -4893,9 +4948,17 @@
             return 'Order ' + (data.reference || data.sale_id) + ' is confirmed. Payment: ' + pay + '. ' + kitchen + links;
         }
 
+        function posFallbackSubmit(form) {
+            if (!form || form.getAttribute('data-pos-native') === '1') return;
+            form.setAttribute('data-pos-native', '1');
+            posKeepLinesInForm(form);
+            posState('submitting', 'Saving the sale…');
+            HTMLFormElement.prototype.submit.call(form);
+        }
+
         function posSendCheckout(form) {
             var key = posCheckoutKey();
-            var box = document.getElementById('pos-order-state');
+            posKeepLinesInForm(form);
             posState('submitting', 'Submitting the order…');
             var body = new FormData(form);
             var controller = window.AbortController ? new AbortController() : null;
@@ -4940,21 +5003,7 @@
                     }
                     return;
                 }
-                posState('failed', (data.message || 'The order was not confirmed.') + ' <button type="button" class="btn btn-primary btn-sm" id="pos-retry-checkout">Retry same checkout</button>');
-                var retry = document.getElementById('pos-retry-checkout');
-                if (retry) retry.addEventListener('click', function () { posSendCheckout(form); });
-                if (result.status === 409) {
-                    var fresh = document.createElement('button');
-                    fresh.type = 'button';
-                    fresh.className = 'btn btn-default btn-sm';
-                    fresh.textContent = 'Start a new checkout';
-                    fresh.addEventListener('click', function () {
-                        localStorage.removeItem('pos-checkout-key');
-                        posCheckoutKey();
-                        posState('failed', 'A new checkout is ready. Submit the order again.');
-                    });
-                    if (box) box.appendChild(fresh);
-                }
+                posFallbackSubmit(form);
             }).catch(function () {
                 if (timer) clearTimeout(timer);
                 posState('pending', 'The connection dropped. Checking whether the order was saved…');
@@ -4968,11 +5017,9 @@
                         posState('confirmed', posConfirmHtml(data));
                         return;
                     }
-                    posState('pending', 'Not confirmed yet. The cart is still here. <button type="button" class="btn btn-primary btn-sm" id="pos-retry-checkout">Retry same checkout</button>');
-                    var retry = document.getElementById('pos-retry-checkout');
-                    if (retry) retry.addEventListener('click', function () { posSendCheckout(form); });
+                    posFallbackSubmit(form);
                 }).catch(function () {
-                    posState('failed', 'Still offline. The cart is unchanged. Retry uses the same checkout.');
+                    posFallbackSubmit(form);
                 });
             });
         }
@@ -5008,9 +5055,9 @@
                     $('select[name="biller_id"]').val(fallbackBiller);
                 }
             }
-            var rownumber = $('table.order-list tbody tr:last').index();
-            if (rownumber < 0) {
-                alert("Please insert product to order table!")
+            posKeepLinesInForm(this);
+            if (!posCartHasLines()) {
+                alert("Please insert product to order table!");
                 e.preventDefault();
                 posSubmitting = false;
                 $("#submit-btn").prop('disabled', false);

@@ -792,9 +792,6 @@ class SaleController extends Controller
 
                     $child_data->qty -= $qty[$i] * $qty_list[$key];
                     $child_warehouse_data->qty -= $qty[$i] * $qty_list[$key];
-                    if($child_warehouse_data->qty < 0) {
-                        $child_warehouse_data->qty = 0;
-                    }
 
                     $child_data->save();
                     $child_warehouse_data->save();
@@ -816,18 +813,12 @@ class SaleController extends Controller
                         $quantity = $qty[$i] / $lims_sale_unit_data->operation_value;
                     //deduct quantity
                     $lims_product_data->qty = $lims_product_data->qty - $quantity;
-                    if ($lims_product_data->qty < 0) {
-                        $lims_product_data->qty = 0;
-                    }
                     $this->stockDurationSave($lims_product_data->id, $lims_product_data->qty);
                     $lims_product_data->save();
                     //deduct product variant quantity if exist
                     $multi_qty = 1;
                     if($lims_product_data->is_variant) {
                         $lims_product_variant_data->qty -= $quantity;
-                        if ($lims_product_variant_data->qty < 0) {
-                            $lims_product_variant_data->qty = 0;
-                        }
                         $lims_product_variant_data->save();
                         $lims_product_warehouse_data = Product_Warehouse::FindProductWithVariant($id, $lims_product_variant_data->variant_id, $data['warehouse_id'])->first();
                     }
@@ -861,21 +852,29 @@ class SaleController extends Controller
                                 } else {
                                     //deduct product batch quantity
                                     $lims_product_batch_data->qty -= $multi_qty;
-                                    if ($lims_product_batch_data->qty < 0) {
-                                        $lims_product_batch_data->qty = 0;
-                                    }
                                     $multi_product_batch_id[] = $lims_product_batch_data->id;
                                     $multi_product_batch_qty[] = $multi_qty;
                                     $lims_product_batch_data->save();
                                     $lims_product_warehouse_data->qty -= $multi_qty;
-                                    if ($lims_product_batch_data->qty < 0) {
-                                        $lims_product_batch_data->qty = 0;
-                                    }
                                     $lims_product_warehouse_data->save();
                                     break;
                                 }
                                 if ($multi_qty == 0) {
                                     break;
+                                }
+                            }
+                            if ($multi_qty > 0) {
+                                $remainderBatch = ProductBatch::find($product_batch_id[$i]);
+                                if ($remainderBatch) {
+                                    $remainderBatch->qty = (float) $remainderBatch->qty - $multi_qty;
+                                    $remainderBatch->save();
+                                    $remainderBin = Product_Warehouse::where('product_batch_id', $remainderBatch->id)->first();
+                                    if ($remainderBin) {
+                                        $remainderBin->qty = (float) $remainderBin->qty - $multi_qty;
+                                        $remainderBin->save();
+                                    }
+                                    $multi_product_batch_id[] = $remainderBatch->id;
+                                    $multi_product_batch_qty[] = $multi_qty;
                                 }
                             }
                             $product_sale['multi_product_batch_id'] = json_encode($multi_product_batch_id);
@@ -884,9 +883,6 @@ class SaleController extends Controller
                             $product_sale['product_batch_id'] = $lims_product_batch_data->id;
                             //deduct product batch quantity
                             $lims_product_batch_data->qty -= $quantity;
-                            if ($lims_product_batch_data->qty < 0) {
-                                $lims_product_batch_data->qty = 0;
-                            }
                             $lims_product_batch_data->save();
                         }
 
@@ -903,10 +899,14 @@ class SaleController extends Controller
                         //deduct quantity from warehouse
                         if($lims_product_warehouse_data) {
                             $lims_product_warehouse_data->qty -= $quantity;
-                            if ($lims_product_warehouse_data->qty < 0) {
-                                $lims_product_warehouse_data->qty = 0;
-                            }
                             $lims_product_warehouse_data->save();
+                        } else {
+                            $missingBin = new Product_Warehouse();
+                            $missingBin->product_id = $id;
+                            $missingBin->variant_id = $product_sale['variant_id'];
+                            $missingBin->warehouse_id = $data['warehouse_id'];
+                            $missingBin->qty = 0 - $quantity;
+                            $missingBin->save();
                         }
                     }
                 }
@@ -2168,7 +2168,6 @@ class SaleController extends Controller
         ->where([
             ['products.is_active', true],
             ['product_warehouse.warehouse_id', $id],
-            ['product_warehouse.qty', '>', 0]
         ])
         ->whereNull('product_warehouse.variant_id')
         ->whereNull('product_warehouse.product_batch_id')
@@ -2182,7 +2181,6 @@ class SaleController extends Controller
         ->where([
             ['products.is_active', true],
             ['product_warehouse.warehouse_id', $id],
-            ['product_warehouse.qty', '>', 0]
         ])
         ->whereNull('product_warehouse.variant_id')
         ->whereNotNull('product_warehouse.product_batch_id')
@@ -2218,7 +2216,6 @@ class SaleController extends Controller
         ->where([
             ['products.is_active', true],
             ['product_warehouse.warehouse_id', $id],
-            ['product_warehouse.qty', '>', 0]
         ])->whereNotNull('product_warehouse.variant_id')->select('product_warehouse.*')->get();
 
         $product_code = [];
@@ -2383,9 +2380,6 @@ class SaleController extends Controller
                 })
                 ->orderBy('id', 'desc')
                 ->take($baseProductsLimit);
-            if (!$canSearchAllProducts) {
-                $baseProductQuery->where('qty', '>', 0);
-            }
             $lims_product_list = $baseProductQuery->get();
 
             foreach ($lims_product_list as $key => $product) {
@@ -2401,9 +2395,6 @@ class SaleController extends Controller
                 }])
                 ->orderBy('id', 'desc')
                 ->take($variantProductsLimit);
-            if (!$canSearchAllProducts) {
-                $variantProductQuery->where('qty', '>', 0);
-            }
             $lims_product_list_with_variant = $variantProductQuery->get();
 
             foreach ($lims_product_list_with_variant as $product) {
@@ -3103,9 +3094,6 @@ class SaleController extends Controller
                     ['warehouse_id', $data['warehouse_id']]
                 ])->first();
                 $product_warehouse->qty -= $quantity;
-                if ($product_warehouse->qty < 0) {
-                    $product_warehouse->qty = 0;
-                }
                 $product->save();
                 $product_warehouse->save();
             }
@@ -3359,9 +3347,6 @@ class SaleController extends Controller
 
                     $child_data->qty -= $qty[$key] * $qty_list[$index];
                     $child_warehouse_data->qty -= $qty[$key] * $qty_list[$index];
-                    if($child_warehouse_data->qty < 0) {
-                        $child_warehouse_data->qty = 0;
-                    }
 
                     $child_data->save();
                     $child_warehouse_data->save();
@@ -3384,9 +3369,6 @@ class SaleController extends Controller
 
                         $product_sale['variant_id'] = $lims_product_variant_data->variant_id;
                         $lims_product_variant_data->qty -= $new_product_qty;
-                        if ($lims_product_variant_data->qty < 0) {
-                            $lims_product_variant_data->qty = 0;
-                        }
                         $lims_product_variant_data->save();
                     }
                     elseif($product_batch_id[$key]) {
@@ -3398,9 +3380,6 @@ class SaleController extends Controller
 
                         $product_batch_data = ProductBatch::find($product_batch_id[$key]);
                         $product_batch_data->qty -= $new_product_qty;
-                        if ($product_batch_data->qty < 0) {
-                            $product_batch_data->qty = 0;
-                        }
                         $product_batch_data->save();
                     }
                     else {
@@ -3408,14 +3387,8 @@ class SaleController extends Controller
                         ->first();
                     }
                     $lims_product_data->qty -= $new_product_qty;
-                    if ($lims_product_data->qty < 0) {
-                        $lims_product_data->qty = 0;
-                    }
                     if($lims_product_warehouse_data) {
                         $lims_product_warehouse_data->qty -= $new_product_qty;
-                        if ($lims_product_warehouse_data->qty < 0) {
-                            $lims_product_warehouse_data->qty = 0;
-                        }
                         $lims_product_warehouse_data->save();
                     }
 
@@ -4590,9 +4563,6 @@ class SaleController extends Controller
                         ])->first();
 
                         $lims_product_batch_data->qty += $product_sale->qty;
-                        if ($lims_product_batch_data->qty < 0) {
-                            $lims_product_batch_data->qty = 0;
-                        }
                         $lims_product_batch_data->save();
                     }
                     else {
@@ -4727,9 +4697,6 @@ class SaleController extends Controller
                     ])->first();
 
                     $lims_product_batch_data->qty += $product_sale->qty;
-                    if ($lims_product_batch_data->qty < 0) {
-                        $lims_product_batch_data->qty = 0;
-                    }
                     $lims_product_batch_data->save();
                 }
                 else {

@@ -1013,9 +1013,12 @@ class RestaurantOrderService
         $bin = Product_Warehouse::where('product_id', $product->id)->where('warehouse_id', $warehouseId)->lockForUpdate()->first();
         if ($bin) {
             $bin->qty = (float) $bin->qty - (float) $quantity;
-            if ($bin->qty < 0) {
-                $bin->qty = 0;
-            }
+            $bin->save();
+        } elseif ($warehouseId) {
+            $bin = new Product_Warehouse();
+            $bin->product_id = $product->id;
+            $bin->warehouse_id = $warehouseId;
+            $bin->qty = 0 - (float) $quantity;
             $bin->save();
         }
     }

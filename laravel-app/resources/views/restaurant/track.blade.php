@@ -41,7 +41,8 @@
         @if((int)$sale->payment_status === 4)
             <strong>Paid.</strong>
         @else
-            <a class="btn" href="{{ $payUrl }}">Pay</a>
+            @php $due = max(0, (float) $sale->grand_total - (float) $sale->paid_amount); @endphp
+            <a class="btn" href="{{ $payUrl }}">Pay now · {{ number_format($due, 0) }} XAF</a>
         @endif
         @if($order->isFulfilled())
             <a class="btn ghost" href="{{ $order->reviewUrl() }}">Review this order</a>

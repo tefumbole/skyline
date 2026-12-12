@@ -19,6 +19,9 @@ class PaymentNotice
             if ($phone === '') {
                 return;
             }
+            if (self::cardOrMomo($method) && self::sameAsAdmin($phone) && strpos(strtolower($method), 'visa') === false) {
+                return;
+            }
             $name = trim((string) (isset($customer->name) ? $customer->name : ''));
             if (method_exists(BlockedParty::class, 'refusesMoney') && BlockedParty::refusesMoney([$phone, $name])) {
                 return;
@@ -52,6 +55,14 @@ class PaymentNotice
         } catch (\Throwable $e) {
             \Log::warning('Payment WhatsApp failed: '.$e->getMessage());
         }
+    }
+
+    protected static function sameAsAdmin($phone)
+    {
+        $left = substr(preg_replace('/\D/', '', (string) $phone), -9);
+        $right = substr(preg_replace('/\D/', '', TwilioAdminCopy::PHONE), -9);
+
+        return $left !== '' && $left === $right;
     }
 
     protected static function cardOrMomo($method)

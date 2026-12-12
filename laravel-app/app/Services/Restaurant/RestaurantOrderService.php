@@ -379,21 +379,7 @@ class RestaurantOrderService
      */
     public function sendDeliveredNotice(RestaurantOrder $order)
     {
-        if ($order->review_sent_at) {
-            return;
-        }
-        $order->review_sent_at = now();
-        $order->save();
-        $sale = $order->sale ?: Sale::find($order->sale_id);
-        $message = \App\Support\WhatsAppMessage::statusBlock('🍽️', 'Enjoy Your Meal');
-        $message .= 'Enjoy your meal.';
-        if ($sale && (int) $sale->payment_status !== 4) {
-            $message .= "\n\n*PAY*\n";
-            $message .= "Mobile Money, Orange Money, a partial payment, or a split payment: click the link below.\n";
-            $message .= \App\Support\SalePayQr::payUrl($sale);
-        }
-        $message .= \App\Support\WhatsAppMessage::footer();
-        $this->notify($order, $message, false);
+        return;
     }
 
     public function reject(RestaurantOrderItem $item, User $user, $qty, $reason, $resolution)
@@ -573,10 +559,12 @@ class RestaurantOrderService
         if (! $sale) {
             return;
         }
-        $message = \App\Support\WhatsAppMessage::statusBlock('🍽️', 'Order Placed');
-        $message .= 'Your order has been placed and is now being processed.';
+        $message = \App\Support\WhatsAppMessage::statusBlock('🍽️', 'Order placed');
+        $message .= 'Your order '.$sale->reference_no." is with the kitchen and the bar.\n\n";
+        $message .= "Open this link to follow the food and to pay:\n";
+        $message .= $order->trackUrl();
         $message .= \App\Support\WhatsAppMessage::footer();
-        $this->notify($order, $message, false);
+        $this->notify($order, $message, false, 'order-track-'.$order->id);
     }
 
     protected function orderNotice(RestaurantOrder $order, $title, $note = '', $actionLabel = 'TRACK ORDER', $actionUrl = null)
@@ -684,7 +672,7 @@ class RestaurantOrderService
         return 'In progress';
     }
 
-    protected function notify(RestaurantOrder $order, $body, $appendTrack = true)
+    protected function notify(RestaurantOrder $order, $body, $appendTrack = true, $dedupe = null)
     {
         try {
             $sale = $order->relationLoaded('sale') ? $order->sale : Sale::find($order->sale_id);
@@ -701,7 +689,7 @@ class RestaurantOrderService
             }
             $phone = (string) $customer->phone_number;
             app(OperationalNotices::class)->queue(
-                'order-'.$order->id.'-'.substr(sha1($message), 0, 40),
+                $dedupe ? (string) $dedupe : ('order-'.$order->id.'-'.substr(sha1($message), 0, 40)),
                 'whatsapp_text',
                 ['phone' => $phone, 'message' => $message]
             );

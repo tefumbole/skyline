@@ -1167,15 +1167,7 @@ class SaleController extends Controller
                 $paypal_data['total'] = $total;
                 $response = $provider->setExpressCheckout($paypal_data);
                 if (! empty($posGuarded)) {
-                    try {
-                        app(\App\Services\Messaging\OperationalNotices::class)->queue(
-                            'sale-notice-'.$lims_sale_data->id,
-                            'sale_whatsapp',
-                            ['sale_id' => $lims_sale_data->id]
-                        );
-                    } catch (\Throwable $noticeError) {
-                        \Log::warning('Sale notice was not queued: '.$noticeError->getMessage());
-                    }
+                    $this->queuePosSaleNotice($lims_sale_data, $request);
                     app(\App\Services\Sales\OrderSubmissionService::class)->commit($posSubmission, $lims_sale_data);
                     $posGuarded = false;
                 }
@@ -1193,15 +1185,7 @@ class SaleController extends Controller
         }
 
         if (! empty($posGuarded)) {
-            try {
-                app(\App\Services\Messaging\OperationalNotices::class)->queue(
-                    'sale-notice-'.$lims_sale_data->id,
-                    'sale_whatsapp',
-                    ['sale_id' => $lims_sale_data->id]
-                );
-            } catch (\Throwable $noticeError) {
-                \Log::warning('Sale notice was not queued: '.$noticeError->getMessage());
-            }
+            $this->queuePosSaleNotice($lims_sale_data, $request);
             app(\App\Services\Sales\OrderSubmissionService::class)->commit($posSubmission, $lims_sale_data);
             $posGuarded = false;
         }
@@ -1790,6 +1774,26 @@ class SaleController extends Controller
         return url('sales/gen_invoice/'.$sale->id);
     }
 
+    protected function queuePosSaleNotice($sale, Request $request)
+    {
+        $service = (string) $request->input('service_type');
+        if (in_array($service, ['dine_in', 'take_away'], true)) {
+            return;
+        }
+        if (\App\RestaurantOrder::where('sale_id', $sale->id)->exists()) {
+            return;
+        }
+        try {
+            app(\App\Services\Messaging\OperationalNotices::class)->queue(
+                'sale-notice-'.$sale->id,
+                'sale_whatsapp',
+                ['sale_id' => $sale->id]
+            );
+        } catch (\Throwable $e) {
+            \Log::warning('Sale notice was not queued: '.$e->getMessage());
+        }
+    }
+
     protected function finishVerifiedPosMomo(Sale $sale, Request $request, $customer, array $mail, $biller, $prices, array $data)
     {
         $reference = isset($data['campay_reference']) ? (string) $data['campay_reference'] : '';
@@ -1811,11 +1815,7 @@ class SaleController extends Controller
         if (! \Cache::add('pos_momo_notified:'.$reference, 1, now()->addDays(14))) {
             return;
         }
-        app(\App\Services\Messaging\OperationalNotices::class)->queue(
-            'sale-notice-'.$sale->id,
-            'sale_whatsapp',
-            ['sale_id' => $sale->id]
-        );
+        $this->queuePosSaleNotice($sale, $request);
         if ($customer && $customer->email) {
             try {
                 Mail::send('mail.sale_details', $mail, function ($message) use ($mail) {

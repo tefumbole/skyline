@@ -4130,7 +4130,7 @@
 
         $("#pay-later-btn").on("click", function(e) {
             e.preventDefault();
-            openPosPay('cash');
+            submitPosSale(9, 0);
         });
 
         $("#deposit-btn").on("click",function() {
@@ -4926,6 +4926,16 @@
             box.innerHTML = html;
         }
 
+        function posOpenInvoice(url, form) {
+            if (!url) return false;
+            var paid = form ? form.querySelector('input[name="paid_by_id"]') : null;
+            if (paid && String(paid.value) === '9' && url.indexOf('print=1') === -1) {
+                url += (url.indexOf('?') === -1 ? '?' : '&') + 'print=1';
+            }
+            window.location.assign(url);
+            return true;
+        }
+
         function posConfirmHtml(data) {
             var pay = data.payment_state || 'unpaid';
             var kitchen = data.kitchen_routed ? 'Sent to the kitchen/bar.' : 'No kitchen ticket for this sale.';
@@ -4967,8 +4977,7 @@
                     if (confirmInput) confirmInput.value = '';
                     posClearCart();
                     var invoiceUrl = data.actions && data.actions.invoice ? data.actions.invoice : '';
-                    if (invoiceUrl) {
-                        window.location.assign(invoiceUrl);
+                    if (posOpenInvoice(invoiceUrl, form)) {
                         return;
                     }
                     posState('confirmed', posConfirmHtml(data));
@@ -5014,8 +5023,7 @@
                     if (data.status === 'confirmed' && data.sale_id) {
                         posClearCart();
                         var recoveredInvoice = data.actions && data.actions.invoice ? data.actions.invoice : '';
-                        if (recoveredInvoice) {
-                            window.location.assign(recoveredInvoice);
+                        if (posOpenInvoice(recoveredInvoice, form)) {
                             return;
                         }
                         posState('confirmed', posConfirmHtml(data));

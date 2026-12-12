@@ -1302,13 +1302,7 @@ class SaleController extends Controller
                 return response()->json(app(\App\Services\Sales\OrderSubmissionService::class)->confirmation($lims_sale_data));
             }
             if ((int) $data['paid_by_id'] === 9) {
-                $placer = Auth::user();
-                $isWaiter = $placer && ((int) $placer->role_id === 7 || strcasecmp($placer->roleName(), 'Waiter') === 0);
-                if ($isWaiter) {
-                    return redirect('pos')->with('message', 'Order placed.');
-                }
-
-                return redirect(route('sale.kitchen-print', $lims_sale_data->id));
+                return redirect('sales/gen_invoice/'.$lims_sale_data->id.'?print=1')->with('message', $message);
             }
             if ((int) $data['paid_by_id'] === 8 && (int) $lims_sale_data->payment_status === 3) {
                 return redirect()->route('payment.index')->with('message', 'Momo received. The remaining balance is in Payments.');

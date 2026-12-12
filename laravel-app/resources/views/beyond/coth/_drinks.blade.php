@@ -20,7 +20,7 @@
                         <label class="coth-drink rounded-xl border border-white/15 overflow-hidden cursor-pointer block {{ in_array($drink['code'], $picked, true) ? 'is-on' : '' }}">
                             <input type="checkbox" name="{{ $drinkName }}" value="{{ $drink['code'] }}" class="sr-only" @if(in_array($drink['code'], $picked, true)) checked @endif>
                             <span class="coth-tick" aria-hidden="true">&#10003;</span>
-                            <img src="{{ $drink['image'] }}" alt="{{ $drink['name'] }}" class="coth-drink-img w-full h-28 object-contain p-2">
+                            <img src="{{ $drink['image'] }}" @if(!empty($drink['fallback'])) data-fallback="{{ $drink['fallback'] }}" @endif alt="{{ $drink['name'] }}" class="coth-drink-img" onerror="if(this.getAttribute('data-fallback')){var next=this.getAttribute('data-fallback');this.removeAttribute('data-fallback');this.src=next;}">
                             <span class="coth-drink-name block px-1.5 pb-2 text-[11px] leading-tight text-center">{{ $drink['name'] }}</span>
                         </label>
                     @endforeach
@@ -35,7 +35,15 @@
         background: linear-gradient(180deg, rgba(255,255,255,.07), rgba(255,255,255,.02));
     }
     .coth-drink-img {
-        /* The bottle art is background-free, so lift it off the card with a soft glow. */
+        display: block;
+        width: 100%;
+        height: 180px;
+        object-fit: contain;
+        object-position: center bottom;
+        padding: 10px 8px 4px;
+        background:
+            radial-gradient(circle at 50% 78%, rgba(255,255,255,.16), rgba(255,255,255,0) 62%),
+            #1a120e;
         filter: drop-shadow(0 8px 10px rgba(0,0,0,.45));
     }
     .coth-drink.is-on {

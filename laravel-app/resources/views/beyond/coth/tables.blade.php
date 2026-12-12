@@ -37,12 +37,16 @@
     .coth-wrap.is-fit .coth-exp-h { margin: 6px 0 8px; font-size: clamp(26px, 2.6vw, 34px); }
     .coth-seat-form { display: flex; flex-direction: column; gap: 12px; min-height: 0; flex: 1 1 auto; }
     .coth-room {
-        min-height: 0; width: min(100%, 920px); margin: 0 auto;
+        min-height: 0; width: min(100%, 760px); height: min(42vh, 420px); margin: 0 auto;
         border: 1px solid rgba(198,161,91,.45); border-radius: 18px;
         background: #1C1410;
-        display: flex; align-items: center; justify-content: center; padding: 8px; overflow: hidden;
+        display: flex; align-items: center; justify-content: center; padding: 0; overflow: hidden;
     }
-    .coth-ref { display: block; width: 100%; height: auto; border-radius: 12px; }
+    .coth-sets { width: 100%; height: 100%; }
+    .coth-ref {
+        display: block; width: 100%; height: 100%; object-fit: cover; object-position: center 42%;
+        transform: scale(1.28); transform-origin: center 40%; border-radius: 0;
+    }
     .coth-seat-bar { padding-right: 108px; }
     .coth-day-banner { text-align: center; margin: 0 0 8px; }
     .coth-day-banner h2 { margin: 2px 0 0; }
@@ -136,7 +140,8 @@
         .lounge-piece.is-couch { width: 112px; }
         .lounge-piece.is-chair { width: 67px; }
         .lounge-table { width: 98px; }
-        .coth-room { width: 100%; }
+        .coth-room { width: 100%; height: min(36vh, 320px); }
+        .coth-ref { transform: scale(1.22); }
         .coth-seat-bar { padding-right: 0; padding-bottom: 96px; }
     }
     .coth-exp-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
@@ -300,9 +305,17 @@
                                 $planLabel = \Carbon\Carbon::parse($planDate)->format('j M');
                                 if ($planPicked) {
                                     $coming = (int) (($planPeople[$planDate] ?? 0));
-                                    $planLabel .= $coming > 0 ? ' · '.$coming.' people' : ' · seated';
+                                    if ($coming === 1) {
+                                        $planLabel .= ' · 1 person';
+                                    } elseif ($coming > 1) {
+                                        $planLabel .= ' · '.$coming.' people';
+                                    } else {
+                                        $planLabel .= ' · seated';
+                                    }
                                 } elseif ($planDate === $date) {
-                                    $planLabel .= ' · choose';
+                                    $planLabel .= ' · this day';
+                                } else {
+                                    $planLabel .= ' · set people';
                                 }
                             @endphp
                             <div class="inline-flex items-center rounded-full border {{ $planDate === $date ? 'border-brand-gold text-brand-gold' : 'border-white/30 text-white/85' }}" style="font-size:1.05rem;">
@@ -380,6 +393,9 @@
                     <p class="coth-exp-kicker m-0">DAY {{ $planIndex + 1 }} OF {{ $planCount }}</p>
                     <h2 class="coth-exp-h">{{ \Carbon\Carbon::parse($date)->format('l, j F Y') }}</h2>
                     <p class="text-white/70 text-sm m-0">How many people this day?</p>
+                    @if ($nextDay !== '')
+                        <p class="text-brand-gold text-sm m-0 mt-1">Then set the people for {{ \Carbon\Carbon::parse($nextDay)->format('l, j F') }}.</p>
+                    @endif
                 @else
                     <h2 class="coth-exp-h">How many people?</h2>
                 @endif
@@ -405,7 +421,7 @@
                         <input id="coth-people" name="people" type="number" inputmode="numeric" min="1" max="15" value="{{ $savedHere > 0 ? $savedHere : '' }}" placeholder="0" aria-label="Number of people">
                         <button type="button" id="coth-more" aria-label="More people">+</button>
                     </label>
-                    <button class="coth-next" type="submit" id="coth-next" data-next-day="{{ $nextDay }}" disabled>{{ $anotherDay ? 'Next day' : 'Choose drinks' }}</button>
+                    <button class="coth-next" type="submit" id="coth-next" data-next-day="{{ $nextDay }}" disabled>{{ $anotherDay ? ($nextDay !== '' ? 'Next: '.\Carbon\Carbon::parse($nextDay)->format('j F') : 'Next day') : 'Choose drinks' }}</button>
                 </div>
                 <p class="coth-seat-note">Each day has a minimum deposit of 25,000 XAF.@if ($planCount > 1) {{ $planCount }} days is {{ number_format(25000 * $planCount) }} XAF.@endif</p>
             </form>
@@ -580,14 +596,14 @@ document.querySelectorAll('.coth-fold').forEach(function (btn) {
         if (isNaN(n) || n < 1) {
             sets.innerHTML = '';
             note.textContent = 'The table is empty. Say how many people are coming this day.';
-            next.disabled = true;
+            if (next) next.disabled = true;
             return;
         }
         if (n > 15) { n = 15; input.value = '15'; }
         var src = photos[String(n)] || '';
         sets.innerHTML = src ? '<img class="coth-ref" src="' + src + '" alt="' + n + (n === 1 ? ' person' : ' people') + ' at one table">' : '';
         note.textContent = n + (n === 1 ? ' person' : ' people') + ' · one table';
-        next.disabled = false;
+        if (next) next.disabled = false;
     }
     document.getElementById('coth-less').addEventListener('click', function () {
         var n = parseInt(input.value, 10);
@@ -600,24 +616,30 @@ document.querySelectorAll('.coth-fold').forEach(function (btn) {
         draw();
     });
     input.addEventListener('input', draw);
-    form.addEventListener('submit', function (event) {
+    if (form) form.addEventListener('submit', function (event) {
         var n = parseInt(input.value, 10);
         if (isNaN(n) || n < 1 || n > 15) {
             event.preventDefault();
+            note.textContent = 'Choose from 1 to 15 people for this day.';
             return;
         }
         var goto = document.getElementById('coth-goto');
-        var nextDay = next.getAttribute('data-next-day') || '';
+        var nextDay = next ? (next.getAttribute('data-next-day') || '') : '';
         if (goto && !goto.value && nextDay) goto.value = nextDay;
     });
     document.querySelectorAll('[data-coth-day]').forEach(function (link) {
         link.addEventListener('click', function (event) {
-            var target = link.getAttribute('data-coth-day');
-            if (!target || target === form.date.value) return;
-            var n = parseInt(input.value, 10);
-            if (isNaN(n) || n < 1 || n > 15) return;
             event.preventDefault();
-            document.getElementById('coth-goto').value = target;
+            var target = link.getAttribute('data-coth-day');
+            var current = form && form.date ? form.date.value : '';
+            if (!target || target === current) return;
+            var n = parseInt(input.value, 10);
+            if (!form || isNaN(n) || n < 1 || n > 15) {
+                window.location = link.href;
+                return;
+            }
+            var goto = document.getElementById('coth-goto');
+            if (goto) goto.value = target;
             form.submit();
         });
     });

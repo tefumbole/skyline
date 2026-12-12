@@ -54,7 +54,9 @@ class CothController extends Controller
             $date = $planDates[0];
         }
         $stored = $request->session()->get('coth.plan', []);
-        $planSame = isset($stored['dates']) && $stored['dates'] === $planDates;
+        $storedDates = (isset($stored['dates']) && is_array($stored['dates'])) ? array_values($stored['dates']) : [];
+        sort($storedDates);
+        $planSame = $storedDates === array_values($planDates);
         $planPicks = ($planSame && isset($stored['tables'])) ? $stored['tables'] : [];
         $planPeople = ($planSame && isset($stored['people'])) ? $stored['people'] : [];
         $settings = $reservations->settings();
@@ -126,23 +128,53 @@ class CothController extends Controller
     public function party(Request $request, CothCatalog $catalog)
     {
         $dates = $this->selectedDates($request, $catalog);
+        $stored = $request->session()->get('coth.plan', []);
+        $storedDates = (isset($stored['dates']) && is_array($stored['dates'])) ? array_values($stored['dates']) : [];
+        sort($storedDates);
+        if (! count($dates) && count($storedDates)) {
+            $open = $catalog->eventDates();
+            foreach ($storedDates as $day) {
+                if (in_array($day, $open, true)) {
+                    $dates[] = $day;
+                }
+            }
+        }
         $date = (string) $request->query('date');
+        if ($date === '' || ! in_array($date, $dates, true)) {
+            $date = count($dates) ? $dates[0] : $date;
+        }
+        $same = $storedDates === $dates;
+        $peoplePrev = ($same && isset($stored['people']) && is_array($stored['people'])) ? $stored['people'] : [];
         $people = (int) $request->query('people');
-        $back = ['date' => $date, 'dates' => implode(',', $dates)];
+        if (($people < 1 || $people > 15) && isset($peoplePrev[$date])) {
+            $saved = (int) $peoplePrev[$date];
+            if ($saved >= 1 && $saved <= 15) {
+                $people = $saved;
+            }
+        }
+        $query = implode(',', $dates);
+        $back = ['date' => $date, 'dates' => $query];
         if (! in_array($date, $dates, true) || $people < 1 || $people > 15) {
-            return redirect()->route('coth.tables', $back)
-                ->with('not_permitted', 'Choose from 1 to 15 people for this day.');
+            $goto = (string) $request->query('goto');
+            if ($goto !== '' && $goto !== $date && in_array($goto, $dates, true)) {
+                return redirect()->route('coth.tables', ['date' => $goto, 'dates' => $query]);
+            }
+            foreach ($dates as $day) {
+                $have = isset($peoplePrev[$day]) ? (int) $peoplePrev[$day] : 0;
+                if ($day !== $date && ($have < 1 || $have > 15)) {
+                    return redirect()->route('coth.tables', ['date' => $day, 'dates' => $query]);
+                }
+            }
+
+            return redirect()->route('coth.tables', $back);
         }
         $tables = $this->tablesForParty($date, $people);
         if (! count($tables)) {
             return redirect()->route('coth.tables', $back)
                 ->with('not_permitted', 'No open table can seat '.$people.' on this day.');
         }
-        $stored = $request->session()->get('coth.plan', []);
-        $same = isset($stored['dates']) && $stored['dates'] === $dates;
         $previous = ($same && isset($stored['tables'])) ? $stored['tables'] : [];
         $extraPrev = ($same && isset($stored['extra'])) ? $stored['extra'] : [];
-        $peoplePrev = ($same && isset($stored['people'])) ? $stored['people'] : [];
         $picks = [];
         $extra = [];
         $head = [];
@@ -611,7 +643,12 @@ class CothController extends Controller
         $request->session()->forget(['coth.verified_phone', 'coth.verified_until']);
         try {
             $otp = $auth->createOtp($digits, 'coth_reservation');
-            app(BeyondWasenderService::class)->sendOtp($digits, $otp['code'], 'reservation');
+            $sent = app(BeyondWasenderService::class)->sendOtp($digits, $otp['code'], 'reservation');
+            if (is_array($sent) && empty($sent['success']) && empty($sent['skipped'])) {
+                \Log::warning('coth phone code: '.(isset($sent['error']) ? $sent['error'] : 'not sent'));
+
+                return response()->json(['message' => 'The code could not be sent. Check the number and try again.'], 422);
+            }
         } catch (\Throwable $e) {
             \Log::warning('coth phone code: '.$e->getMessage());
 

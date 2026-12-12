@@ -283,9 +283,9 @@
 <script>
 (function () {
     var csrf = @json(csrf_token());
-    var resolveUrl = @json(route('coth.resolve-phone'));
-    var codeUrl = @json(route('coth.phone-code'));
-    var checkUrl = @json(route('coth.phone-check'));
+    var resolveUrl = @json(route('coth.resolve-phone', [], false));
+    var codeUrl = @json(route('coth.phone-code', [], false));
+    var checkUrl = @json(route('coth.phone-check', [], false));
     var countries = @json($countries ?? []);
 
     var dial = document.getElementById('coth-dial');
@@ -390,9 +390,22 @@
     function postJson(url, body) {
         return fetch(url, {
             method: 'POST',
-            headers: {'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': csrf},
+            credentials: 'same-origin',
+            headers: {'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': csrf, 'X-Requested-With': 'XMLHttpRequest'},
             body: JSON.stringify(body)
-        }).then(function (r) { return r.json().then(function (j) { return {ok: r.ok, body: j}; }); });
+        }).then(function (r) {
+            return r.text().then(function (text) {
+                var parsed = null;
+                try { parsed = text ? JSON.parse(text) : {}; } catch (e) { parsed = null; }
+                if (!parsed || typeof parsed !== 'object') {
+                    var message = 'The number check did not finish. Try again.';
+                    if (r.status === 419) message = 'This page expired. Refresh it, then enter the number again.';
+                    if (r.status === 429) message = 'Wait a moment, then tap Next again.';
+                    parsed = {message: message};
+                }
+                return {ok: r.ok, status: r.status, body: parsed};
+            });
+        });
     }
     function applyName(b, dialCode) {
         if (b.name) {
@@ -414,7 +427,9 @@
         clearOtpErr();
         return postJson(codeUrl, {dial_code: dialCode, local: raw}).then(function (res) {
             if (!res.ok) {
-                showOtpErr(res.body && res.body.message ? res.body.message : 'The code could not be sent.');
+                var message = res.body && res.body.message ? res.body.message : 'The code could not be sent. Check the number and try again.';
+                showErr(message);
+                showOtpErr(message);
                 return false;
             }
             return true;
@@ -448,7 +463,7 @@
         })
         .catch(function () {
             resetBtn('Next');
-            showErr('Could not check that number. Try again.');
+            showErr('The number check did not finish. Check the connection and tap Next again.');
         });
     }
     function verifyCode() {

@@ -42,24 +42,59 @@ class CothDrinkCatalog
     {
         $groups = array();
         foreach ($this->all() as $drink) {
+            $image = $this->imageChoice($drink['code']);
             $groups[$drink['category']][] = array(
                 'code' => $drink['code'],
                 'name' => $drink['name'],
-                'image' => $this->imageUrl($drink['code']),
+                'image' => $image['image'],
+                'fallback' => $image['fallback'],
             );
         }
 
         return $groups;
     }
 
-    // Prefer the background-free PNG when one exists; otherwise use the original
-    // photo. A handful of bottles only have low-resolution source shots that do
-    // not cut cleanly, so they keep their framed JPG.
+    // Use the sharper file. A cut-out PNG that is only a few dozen pixels wide
+    // looks soft on the card, so a larger photo wins. The other file is the
+    // fallback if the first one fails to paint.
     protected function imageUrl($code)
     {
-        $ext = is_file(public_path('branding/coth-drinks/'.$code.'.png')) ? 'png' : 'jpg';
+        return $this->imageChoice($code)['image'];
+    }
 
-        return url('public/branding/coth-drinks/'.$code.'.'.$ext);
+    protected function imageChoice($code)
+    {
+        $png = public_path('branding/coth-drinks/'.$code.'.png');
+        $jpg = public_path('branding/coth-drinks/'.$code.'.jpg');
+        $pngOk = is_file($png);
+        $jpgOk = is_file($jpg);
+        $pngArea = $pngOk ? $this->imageArea($png) : 0;
+        $jpgArea = $jpgOk ? $this->imageArea($jpg) : 0;
+        // Keep the cut-out when the two files are close. Use the photo only
+        // when it has at least twice the pixels, so a sharp 1024px shot
+        // replaces a soft cut-out.
+        $usePng = $pngOk && $pngArea > 0 && (! $jpgOk || $jpgArea < ($pngArea * 2));
+        $primary = $usePng ? 'png' : 'jpg';
+        $secondary = $primary === 'png' ? 'jpg' : 'png';
+        $fallback = '';
+        if (($secondary === 'png' && $pngOk) || ($secondary === 'jpg' && $jpgOk)) {
+            $fallback = url('public/branding/coth-drinks/'.$code.'.'.$secondary);
+        }
+
+        return array(
+            'image' => url('public/branding/coth-drinks/'.$code.'.'.$primary),
+            'fallback' => $fallback,
+        );
+    }
+
+    protected function imageArea($path)
+    {
+        $size = @getimagesize($path);
+        if (! is_array($size) || empty($size[0]) || empty($size[1])) {
+            return 0;
+        }
+
+        return (int) $size[0] * (int) $size[1];
     }
 
     public function codes($picked)

@@ -37,14 +37,14 @@
     .coth-drink-img {
         display: block;
         width: 100%;
-        height: 180px;
+        height: 210px;
         object-fit: contain;
-        object-position: center bottom;
-        padding: 10px 8px 4px;
-        background:
-            radial-gradient(circle at 50% 78%, rgba(255,255,255,.16), rgba(255,255,255,0) 62%),
-            #1a120e;
-        filter: drop-shadow(0 8px 10px rgba(0,0,0,.45));
+        object-position: center;
+        padding: 8px;
+        background: #f6f3ee;
+    }
+    @media (max-width: 640px) {
+        .coth-drink-img { height: 168px; }
     }
     .coth-drink.is-on {
         border-color: #E8C878;

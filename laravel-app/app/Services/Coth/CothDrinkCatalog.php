@@ -11,6 +11,7 @@ class CothDrinkCatalog
             array('code' => 'jw-18', 'name' => 'JW Aged 18yrs', 'category' => 'Our Scotch', 'price' => 90000),
             array('code' => 'jw-double-black', 'name' => 'JW Double Black', 'category' => 'Our Scotch', 'price' => 60000),
             array('code' => 'jw-black', 'name' => 'JW Black Label', 'category' => 'Our Scotch', 'price' => 45000),
+            array('code' => 'jw-gold', 'name' => 'JW Gold Reserve', 'category' => 'Our Scotch', 'price' => 70000),
             array('code' => 'macallan-12', 'name' => 'Macallan 12yrs', 'category' => 'Our Scotch', 'price' => 70000),
             array('code' => 'macallan-15', 'name' => 'Macallan 15yrs', 'category' => 'Our Scotch', 'price' => 90000),
             array('code' => 'glen-12', 'name' => 'Glenfiddich 12yrs', 'category' => 'Our Scotch', 'price' => 55000),
@@ -64,6 +65,20 @@ class CothDrinkCatalog
 
     protected function imageChoice($code)
     {
+        $webp = public_path('branding/coth-drinks/'.$code.'.webp');
+        if (is_file($webp)) {
+            $fallback = '';
+            if (is_file(public_path('branding/coth-drinks/'.$code.'.png'))) {
+                $fallback = url('public/branding/coth-drinks/'.$code.'.png');
+            } elseif (is_file(public_path('branding/coth-drinks/'.$code.'.jpg'))) {
+                $fallback = url('public/branding/coth-drinks/'.$code.'.jpg');
+            }
+
+            return array(
+                'image' => url('public/branding/coth-drinks/'.$code.'.webp'),
+                'fallback' => $fallback,
+            );
+        }
         $png = public_path('branding/coth-drinks/'.$code.'.png');
         $jpg = public_path('branding/coth-drinks/'.$code.'.jpg');
         $pngOk = is_file($png);

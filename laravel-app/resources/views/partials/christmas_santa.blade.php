@@ -1,7 +1,7 @@
 <div id="xmas-santa" role="complementary" aria-label="Christmas countdown">
     <div class="xmas-walk">
         <button type="button" class="xmas-x" aria-label="Close">&times;</button>
-        <button type="button" class="xmas-fig" aria-label="Play Christmas music">
+        <button type="button" class="xmas-fig" aria-label="Play Silent Night">
             <svg viewBox="0 0 86 108" width="64" height="80">
                 <ellipse cx="40" cy="102" rx="22" ry="3.2" fill="rgba(40,20,10,.18)"/>
                 <g class="xmas-leg xmas-leg-back">
@@ -68,55 +68,25 @@
     setInterval(function () {
         if (new Date() >= end) el.remove();
     }, 60000);
-    var audio = null;
-    var timers = [];
+    var song = null;
     function stopCarol() {
-        timers.forEach(function (id) { clearTimeout(id); });
-        timers = [];
-        if (audio) {
-            try { audio.close(); } catch (e) {}
-            audio = null;
-        }
-    }
-    function bell(ctx, master, freq, t, dur) {
-        [1, 2.76].forEach(function (partial, idx) {
-            var osc = ctx.createOscillator();
-            var gain = ctx.createGain();
-            osc.type = idx ? 'sine' : 'triangle';
-            osc.frequency.value = freq * partial;
-            gain.gain.setValueAtTime(0.0001, t);
-            gain.gain.exponentialRampToValueAtTime(idx ? 0.12 : 0.5, t + 0.012);
-            gain.gain.exponentialRampToValueAtTime(0.0001, t + Math.max(dur * 1.4, 0.18));
-            osc.connect(gain);
-            gain.connect(master);
-            osc.start(t);
-            osc.stop(t + dur + 0.08);
-        });
+        if (!song) return;
+        song.pause();
+        song.currentTime = 0;
     }
     function playCarol() {
-        stopCarol();
-        var Ctx = window.AudioContext || window.webkitAudioContext;
-        if (!Ctx) return;
-        var ctx = new Ctx();
-        audio = ctx;
-        var master = ctx.createGain();
-        master.gain.value = 0.22;
-        master.connect(ctx.destination);
-        var song = [
-            659, .17, 659, .17, 659, .34,
-            659, .17, 659, .17, 659, .34,
-            659, .17, 784, .17, 523, .17, 587, .17, 659, .52,
-            698, .17, 698, .17, 698, .17, 698, .17,
-            698, .17, 659, .17, 659, .17, 659, .12, 659, .12,
-            784, .17, 784, .17, 698, .17, 587, .17, 523, .56
-        ];
-        var t = ctx.currentTime + 0.04;
-        var i;
-        for (i = 0; i < song.length; i += 2) {
-            bell(ctx, master, song[i], t, song[i + 1]);
-            t += song[i + 1];
+        if (!song) {
+            song = new Audio(@json(url('public/branding/silent-night.mp3')));
+            song.preload = 'auto';
+            song.volume = 0.92;
         }
-        timers.push(setTimeout(stopCarol, (t - ctx.currentTime) * 1000 + 180));
+        if (!song.paused && !song.ended) {
+            song.pause();
+            return;
+        }
+        if (song.ended) song.currentTime = 0;
+        var started = song.play();
+        if (started && started.catch) started.catch(function () {});
     }
     el.querySelector('.xmas-fig').addEventListener('click', function (event) {
         event.stopPropagation();

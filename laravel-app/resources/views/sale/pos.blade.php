@@ -3956,11 +3956,35 @@
             });
         }
 
+        function posRepairLineAmounts() {
+            $('#tbody-id tr').each(function () {
+                var row = $(this);
+                if (!row.find('input[name="product_id[]"]').length) return;
+                var qty = moneyNumber(row.find('.qty').val());
+                if (!(qty > 0)) {
+                    qty = 1;
+                    row.find('.qty').val(1);
+                }
+                var price = moneyNumber(row.find('.net_unit_price').val());
+                if (!(price > 0)) price = moneyNumber(row.find('.product_price').val());
+                if (!(price > 0)) price = moneyNumber(row.find('.product-price').text());
+                if (!(price > 0)) return;
+                row.find('.net_unit_price').val(price.toFixed(2));
+                var sub = moneyNumber(row.find('.subtotal-value').val());
+                if (!(sub > 0)) {
+                    row.find('.subtotal-value').val((price * qty).toFixed(2));
+                    row.find('.sub-total').text(formatMoney(price * qty));
+                }
+            });
+            if (typeof calculateTotal === 'function') calculateTotal();
+        }
+
         function openPosPay(method) {
             if (!posCartHasLines()) {
                 alert("Please insert product to order table!");
                 return;
             }
+            posRepairLineAmounts();
             if (posLineMissingPrice()) {
                 alert("Every item needs a price before it can be paid.");
                 return;
@@ -3972,6 +3996,10 @@
             setPosPayMethod(method);
             $('input[name="momo_pay_mode"][value="full"]').prop('checked', true);
             $('#momo-partial-wrap').hide();
+            var payModal = document.getElementById('momo-collect');
+            if (payModal && payModal.parentNode !== document.body) {
+                document.body.appendChild(payModal);
+            }
             $('#momo-collect').modal('show');
         }
         function setPosPayMethod(method) {
@@ -4081,6 +4109,7 @@
                 alert("Please insert product to order table!");
                 return;
             }
+            posRepairLineAmounts();
             if (posLineMissingPrice()) {
                 alert("Every item needs a price before the order can be placed.");
                 return;
@@ -4101,7 +4130,7 @@
 
         $("#pay-later-btn").on("click", function(e) {
             e.preventDefault();
-            submitPosSale(9, 0);
+            openPosPay('cash');
         });
 
         $("#deposit-btn").on("click",function() {
@@ -4424,7 +4453,7 @@
             @else
                 cols += '<td class="col-sm-2 product-price"></td>';
             @endif
-                cols += '<td class="col-sm-3 pos-qty-cell"><div class="pos-qty"><button type="button" class="btn btn-default minus"><span class="dripicons-minus"></span></button><input type="text" name="qty[]" class="form-control qty numkey input-number" step="any" required><button type="button" class="btn btn-default plus"><span class="dripicons-plus"></span></button></div></td>';
+                cols += '<td class="col-sm-3 pos-qty-cell"><div class="pos-qty"><button type="button" class="btn btn-default minus"><span class="dripicons-minus"></span></button><input type="text" name="qty[]" class="form-control qty numkey input-number" value="1" step="any" required><button type="button" class="btn btn-default plus"><span class="dripicons-plus"></span></button></div></td>';
             cols += '<td class="col-sm-2 sub-total"></td>';
             cols += '<td class="col-sm-1"><button type="button" class="ibtnDel btn btn-danger btn-sm"><i class="dripicons-cross"></i></button></td>';
             cols += '<input type="hidden" class="product-code" name="product_code[]" value="' + data[1] + '"/>';
@@ -4602,57 +4631,16 @@
         }
 
         function checkQuantity(sale_qty, flag) {
+            sale_qty = parseFloat(sale_qty);
+            if (!isFinite(sale_qty) || sale_qty < 1) {
+                sale_qty = 1;
+            }
             var row_product_code = $('table.order-list tbody tr:nth-child(' + (rowindex + 1) + ')').find('.product-code').val();
             pos = product_code.indexOf(row_product_code);
             $('table.order-list tbody tr:nth-child(' + (rowindex + 1) + ')').find('.in-stock').text(product_qty[pos]);
+            $('table.order-list tbody tr:nth-child(' + (rowindex + 1) + ')').find('.qty').val(sale_qty);
             localStorageQty[rowindex] = sale_qty;
             localStorage.setItem("localStorageQty", localStorageQty);
-            if(product_type[pos] == 'standard') {
-                var operator = unit_operator[rowindex].split(',');
-                var operation_value = unit_operation_value[rowindex].split(',');
-                if(operator[0] == '*')
-                    total_qty = sale_qty * operation_value[0];
-                else if(operator[0] == '/')
-                    total_qty = sale_qty / operation_value[0];
-                if (total_qty > parseFloat(product_qty[pos])) {
-                    @if(!in_array("zero_stock", $all_permission))
-                    alert('Quantity exceeds stock quantity!');
-                    if (flag) {
-                        sale_qty = sale_qty.substring(0, sale_qty.length - 1);
-                        $('table.order-list tbody tr:nth-child(' + (rowindex + 1) + ')').find('.qty').val(sale_qty);
-                        localStorageQty[rowindex] = sale_qty;
-                        localStorage.setItem("localStorageQty", localStorageQty);
-                        checkQuantity(sale_qty, true);
-                    } else {
-                        localStorageQty[rowindex] = sale_qty;
-                        localStorage.setItem("localStorageQty", localStorageQty);
-                        edit();
-                        return;
-                    }
-                    @endif
-                }
-            }
-            else if(product_type[pos] == 'combo'){
-                child_id = product_list[pos].split(',');
-                child_qty = qty_list[pos].split(',');
-                $(child_id).each(function(index) {
-                    var position = product_id.indexOf(parseInt(child_id[index]));
-                    if( parseFloat(sale_qty * child_qty[index]) > product_qty[position] ) {
-                        @if(!in_array("zero_stock", $all_permission))
-                        alert('Quantity exceeds stock quantity!');
-                        if (flag) {
-                            sale_qty = sale_qty.substring(0, sale_qty.length - 1);
-                            $('table.order-list tbody tr:nth-child(' + (rowindex + 1) + ')').find('.qty').val(sale_qty);
-                        }
-                        else {
-                            edit();
-                            flag = true;
-                            return false;
-                        }
-                        @endif
-                    }
-                });
-            }
 
             if(!flag){
                 $('#editModal').modal('hide');
@@ -4978,6 +4966,11 @@
                     var confirmInput = form.querySelector('input[name="confirm_duplicate"]');
                     if (confirmInput) confirmInput.value = '';
                     posClearCart();
+                    var invoiceUrl = data.actions && data.actions.invoice ? data.actions.invoice : '';
+                    if (invoiceUrl) {
+                        window.location.assign(invoiceUrl);
+                        return;
+                    }
                     posState('confirmed', posConfirmHtml(data));
                     posSubmitting = false;
                     $("#submit-btn").prop('disabled', false);
@@ -5003,6 +4996,12 @@
                     }
                     return;
                 }
+                if (data.status === 'failed' && data.message) {
+                    posState('failed', data.message);
+                    posSubmitting = false;
+                    $("#submit-btn").prop('disabled', false);
+                    return;
+                }
                 posFallbackSubmit(form);
             }).catch(function () {
                 if (timer) clearTimeout(timer);
@@ -5014,6 +5013,11 @@
                 }).then(function (response) { return response.json(); }).then(function (data) {
                     if (data.status === 'confirmed' && data.sale_id) {
                         posClearCart();
+                        var recoveredInvoice = data.actions && data.actions.invoice ? data.actions.invoice : '';
+                        if (recoveredInvoice) {
+                            window.location.assign(recoveredInvoice);
+                            return;
+                        }
                         posState('confirmed', posConfirmHtml(data));
                         return;
                     }
@@ -5056,6 +5060,7 @@
                 }
             }
             posKeepLinesInForm(this);
+            posRepairLineAmounts();
             if (!posCartHasLines()) {
                 alert("Please insert product to order table!");
                 e.preventDefault();

@@ -465,6 +465,63 @@ class SaleController extends Controller
         return $data;
     }
 
+    /**
+     * A blank POS quantity is stored as null and the sale is rolled back, so the
+     * invoice link points at a row that was never kept. Keep one unit and the line price.
+     */
+    protected function repairPosLines(array $data)
+    {
+        if (empty($data['pos']) || ! isset($data['product_id']) || ! is_array($data['product_id'])) {
+            return $data;
+        }
+        $qty = isset($data['qty']) && is_array($data['qty']) ? $data['qty'] : [];
+        $prices = isset($data['net_unit_price']) && is_array($data['net_unit_price']) ? $data['net_unit_price'] : [];
+        $totals = isset($data['subtotal']) && is_array($data['subtotal']) ? $data['subtotal'] : [];
+        $sum = 0.0;
+        $qtySum = 0.0;
+        $grandBefore = isset($data['grand_total']) ? (float) $data['grand_total'] : 0;
+        foreach ($data['product_id'] as $i => $id) {
+            if ((int) $id < 1) {
+                continue;
+            }
+            $lineQty = isset($qty[$i]) && $qty[$i] !== '' && $qty[$i] !== null ? (float) $qty[$i] : 0;
+            if ($lineQty <= 0) {
+                $lineQty = 1;
+            }
+            $qty[$i] = $lineQty;
+            $price = isset($prices[$i]) && $prices[$i] !== '' && $prices[$i] !== null ? (float) $prices[$i] : 0;
+            if ($price <= 0) {
+                $product = Product::find($id);
+                $price = $product ? (float) $product->price : 0;
+            }
+            $prices[$i] = $price;
+            $lineTotal = isset($totals[$i]) && $totals[$i] !== '' && $totals[$i] !== null ? (float) $totals[$i] : 0;
+            if ($lineTotal <= 0 && $price > 0) {
+                $lineTotal = round($price * $lineQty, 2);
+            }
+            $totals[$i] = $lineTotal;
+            $sum += $lineTotal;
+            $qtySum += $lineQty;
+        }
+        $data['qty'] = $qty;
+        $data['net_unit_price'] = $prices;
+        $data['subtotal'] = $totals;
+        if ($grandBefore <= 0 && $sum > 0) {
+            $data['grand_total'] = $sum;
+            $data['total_price'] = $sum;
+            $data['total_qty'] = $qtySum;
+            $data['item'] = count(array_filter($data['product_id']));
+            $paidBy = (int) (isset($data['paid_by_id']) ? $data['paid_by_id'] : 0);
+            $paid = isset($data['paid_amount']) ? (float) $data['paid_amount'] : 0;
+            if ($paid <= 0 && in_array($paidBy, [1, 6, 12], true)) {
+                $data['paid_amount'] = $sum;
+                $data['paying_amount'] = $sum;
+            }
+        }
+
+        return $data;
+    }
+
     protected function waiterNeedsTable(Request $request)
     {
         $service = (string) $request->input('service_type');
@@ -480,6 +537,7 @@ class SaleController extends Controller
     {
         $data = $request->all();
         $data = $this->stripAmountSeparators($data);
+        $data = $this->repairPosLines($data);
         if (! empty($data['pos']) && isset($data['net_unit_price']) && is_array($data['net_unit_price'])) {
             foreach ($data['net_unit_price'] as $linePrice) {
                 if ((float) $linePrice <= 0) {

@@ -61,9 +61,9 @@
 <div class="coth-shell text-white min-h-[80vh] py-6 px-4">
     <div class="max-w-6xl mx-auto">
         <div class="flex items-center justify-between flex-wrap gap-4 mb-6">
-            <a href="{{ route('coth.tables', ['date' => $date, 'section' => $table->section->code]) }}" class="text-sm text-brand-gold shrink-0">&larr; Back to tables</a>
+            <a href="{{ !empty($phoneStep) ? route('coth.book', ['plan' => 1, 'day' => $drinkDate ?? $date]) : route('coth.tables', ['date' => $date, 'section' => $table->section->code]) }}" class="text-sm text-brand-gold shrink-0">{{ !empty($phoneStep) ? '← Back to drinks' : '← Back to tables' }}</a>
             <div class="flex-1 min-w-[240px]">
-                @include('beyond.coth._stepper', ['current' => 1])
+                @include('beyond.coth._stepper', ['current' => !empty($phoneStep) ? 2 : 1])
             </div>
         </div>
 
@@ -71,6 +71,38 @@
             <div class="rounded-xl border border-red-400/40 bg-red-500/10 px-4 py-3 text-sm mb-4">{{ session('not_permitted') }}</div>
         @endif
 
+        @if (! empty($planMode) && empty($phoneStep))
+            <div class="coth-card rounded-3xl p-6 lg:p-8 space-y-6">
+                <div>
+                    <span class="block text-[11px] uppercase tracking-[0.18em] text-white/55 mb-2">Your days</span>
+                    <div class="space-y-2">
+                        @foreach ($planLines as $line)
+                            <div class="rounded-2xl border border-white/10 px-3 py-3">
+                                <div class="flex items-start justify-between gap-3">
+                                    <div>
+                                        <div class="font-semibold">{{ $line['label'] }}</div>
+                                        <div class="text-sm text-white/70">{{ (int) ($line['people'] ?? 0) }} {{ (int) ($line['people'] ?? 0) === 1 ? 'person' : 'people' }} · {{ $line['section'] }}</div>
+                                    </div>
+                                    <a class="text-xs text-brand-gold underline" href="{{ $line['change'] }}">Change</a>
+                                </div>
+                            </div>
+                        @endforeach
+                    </div>
+                    <p class="text-xs text-white/55 mt-2 m-0">Each day has a minimum deposit of 25,000 XAF. {{ count($planLines) }} {{ count($planLines) === 1 ? 'day is' : 'days is' }} {{ number_format(25000 * count($planLines)) }} XAF.</p>
+                </div>
+                <form method="get" action="{{ route('coth.drinks') }}" class="space-y-4">
+                    <input type="hidden" name="date" value="{{ $drinkDate }}">
+                    <p class="coth-src m-0">Day {{ (int) $drinkIndex + 1 }} of {{ (int) $drinkCount }}</p>
+                    @include('beyond.coth._drinks', [
+                        'drinkGroups' => $drinkGroups,
+                        'drinkDay' => $drinkDate,
+                        'drinkTitle' => \Carbon\Carbon::parse($drinkDate)->format('l, j F'),
+                        'picked' => (isset($savedDrinks[$drinkDate]) && is_array($savedDrinks[$drinkDate])) ? $savedDrinks[$drinkDate] : [],
+                    ])
+                    <button type="submit" class="w-full bg-brand-gold text-[#24160F] font-bold uppercase tracking-[0.12em] rounded-full px-5 py-3">{{ $drinkNextLabel }}</button>
+                </form>
+            </div>
+        @else
         <form id="coth-form" method="POST" action="{{ route('coth.hold') }}" class="coth-form space-y-6">
             <div class="coth-card rounded-3xl p-6 lg:p-8 space-y-6">
                 @csrf
@@ -144,25 +176,19 @@
                     <input type="hidden" name="extra_chairs" id="coth-qty" value="0">
                 @endif
 
-                @if (! empty($planMode) && count($planLines) > 1)
-                    @foreach ($planLines as $line)
-                        <div>
-                            @include('beyond.coth._drinks', [
-                                'drinkGroups' => $drinkGroups,
-                                'drinkDay' => $line['date'],
-                                'drinkTitle' => \Carbon\Carbon::parse($line['date'])->format('l, j F'),
-                                'picked' => old('drinks.'.$line['date'], []),
-                            ])
-                        </div>
-                    @endforeach
-                    <button type="button" id="coth-to-phone" class="w-full bg-brand-gold text-[#24160F] font-bold uppercase tracking-[0.12em] rounded-full px-5 py-3">Continue to WhatsApp</button>
-                @else
+                @if (empty($planMode))
                     @include('beyond.coth._drinks', ['drinkGroups' => $drinkGroups])
+                @else
+                    @foreach (($savedDrinks ?? []) as $savedDay => $savedCodes)
+                        @foreach ((array) $savedCodes as $savedCode)
+                            <input type="hidden" name="drinks[{{ $savedDay }}][]" value="{{ $savedCode }}">
+                        @endforeach
+                    @endforeach
                 @endif
             </div>
 
             {{-- WhatsApp number + verification, full width at the bottom. --}}
-            <div id="coth-phone-card" class="coth-card rounded-3xl p-6 lg:p-8 space-y-4 {{ (! empty($planMode) && count($planLines) > 1) ? 'coth-hidden' : '' }}">
+            <div id="coth-phone-card" class="coth-card rounded-3xl p-6 lg:p-8 space-y-4">
                 <div>
                     <h2 class="text-lg m-0">Your WhatsApp number</h2>
                     <p class="text-sm text-white/60 mt-1 m-0">Enter the WhatsApp number and tap Next. We send a 6-digit code to verify it.</p>
@@ -187,7 +213,7 @@
                             <button type="button" id="coth-resolve" class="shrink-0 text-xs font-bold uppercase tracking-[0.14em] bg-brand-gold text-[#24160F] rounded-full px-4 py-2">Next</button>
                         </div>
                     </label>
-                    <p class="text-xs text-white/50 mt-2">Cameroon is selected. Search for another country if you need it.</p>
+                    <p class="text-xs text-white/50 mt-2" id="coth-phone-preview">Cameroon +237 is added in front of the number you type.</p>
                     <p id="coth-phone-err" class="text-xs text-red-300 mt-2 coth-hidden"></p>
                 </div>
                 <div id="coth-otp-box" class="space-y-3 coth-hidden">
@@ -275,6 +301,7 @@
                     <p class="text-xs text-white/55 text-center -mt-2">The WhatsApp code must be accepted before this booking is saved.</p>
             </div>
         </form>
+        @endif
     </div>
 </div>
 @endsection
@@ -282,6 +309,7 @@
 @push('scripts')
 <script>
 (function () {
+    if (!document.getElementById('coth-resolve')) return;
     var csrf = @json(csrf_token());
     var resolveUrl = @json(route('coth.resolve-phone', [], false));
     var codeUrl = @json(route('coth.phone-code', [], false));
@@ -327,6 +355,17 @@
     function paintCountry() {
         var country = selectedCountry();
         countryLabel.textContent = (country.flag ? country.flag + ' ' : '') + country.name + ' +' + country.dial;
+        paintPreview();
+    }
+    function paintPreview() {
+        var preview = document.getElementById('coth-phone-preview');
+        if (!preview) return;
+        var raw = nationalDigits(local.value, dial.value);
+        if (!raw) {
+            preview.textContent = selectedCountry().name + ' +' + dial.value + ' is added in front of the number you type.';
+            return;
+        }
+        preview.textContent = 'WhatsApp will use +' + dial.value + raw + '.';
     }
     function renderCountries(query) {
         var q = String(query || '').toLowerCase();
@@ -508,7 +547,10 @@
     document.addEventListener('click', function (e) {
         if (!e.target.closest || !e.target.closest('#coth-country')) closeCountries();
     });
-    local.addEventListener('input', forgetVerification);
+    local.addEventListener('input', function () {
+        forgetVerification();
+        paintPreview();
+    });
     btn.addEventListener('click', resolve);
     local.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); resolve(); } });
     otpGo.addEventListener('click', verifyCode);

@@ -214,7 +214,9 @@ class NotificationRouter
         $hourKey = 'wa-otp-hour:'.substr(sha1($tail), 0, 20);
         if ($tail !== '') {
             $sentThisHour = (int) \Illuminate\Support\Facades\Cache::get($hourKey, 0);
-            $held = ! \Illuminate\Support\Facades\Cache::add($limitKey, 1, now()->addMinutes(3));
+            // A reservation code is sent when the guest taps Next. Do not hold
+            // that tap for 3 minutes; the hourly cap still stops a loop.
+            $held = $purpose !== 'reservation' && ! \Illuminate\Support\Facades\Cache::add($limitKey, 1, now()->addMinutes(3));
             if ($sentThisHour >= 3 || $held) {
                 return [
                     'success' => false,

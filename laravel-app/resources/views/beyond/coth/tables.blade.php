@@ -37,15 +37,15 @@
     .coth-wrap.is-fit .coth-exp-h { margin: 6px 0 8px; font-size: clamp(26px, 2.6vw, 34px); }
     .coth-seat-form { display: flex; flex-direction: column; gap: 12px; min-height: 0; flex: 1 1 auto; }
     .coth-room {
-        min-height: 0; width: min(100%, 760px); height: min(42vh, 420px); margin: 0 auto;
+        min-height: 0; width: min(100%, 920px); height: auto; margin: 0 auto;
         border: 1px solid rgba(198,161,91,.45); border-radius: 18px;
         background: #1C1410;
-        display: flex; align-items: center; justify-content: center; padding: 0; overflow: hidden;
+        display: flex; align-items: center; justify-content: center; padding: 8px; overflow: visible;
     }
-    .coth-sets { width: 100%; height: 100%; }
+    .coth-sets { width: 100%; height: auto; }
     .coth-ref {
-        display: block; width: 100%; height: 100%; object-fit: cover; object-position: center 42%;
-        transform: scale(1.28); transform-origin: center 40%; border-radius: 0;
+        display: block; width: 100%; height: auto; max-width: 100%;
+        object-fit: contain; transform: none; border-radius: 12px;
     }
     .coth-seat-bar { padding-right: 108px; }
     .coth-day-banner { text-align: center; margin: 0 0 8px; }
@@ -140,8 +140,7 @@
         .lounge-piece.is-couch { width: 112px; }
         .lounge-piece.is-chair { width: 67px; }
         .lounge-table { width: 98px; }
-        .coth-room { width: 100%; height: min(36vh, 320px); }
-        .coth-ref { transform: scale(1.22); }
+        .coth-room { width: 100%; height: auto; }
         .coth-seat-bar { padding-right: 0; padding-bottom: 96px; }
     }
     .coth-exp-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }

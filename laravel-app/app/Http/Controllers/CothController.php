@@ -197,12 +197,16 @@ class CothController extends Controller
                 }
             }
         }
-        $request->session()->put('coth.plan', [
+        $plan = [
             'dates' => $dates,
             'tables' => $picks,
             'extra' => $extra,
             'people' => $head,
-        ]);
+        ];
+        if (isset($stored['drinks']) && is_array($stored['drinks'])) {
+            $plan['drinks'] = $stored['drinks'];
+        }
+        $request->session()->put('coth.plan', $plan);
         $goto = (string) $request->query('goto');
         if ($goto !== '' && $goto !== $date && in_array($goto, $dates, true)) {
             return redirect()->route('coth.tables', ['date' => $goto, 'dates' => implode(',', $dates)]);
@@ -461,6 +465,7 @@ class CothController extends Controller
             'countries' => $this->bookingCountries(),
             'planMode' => false,
             'planLines' => [],
+            'phoneStep' => false,
             'drinkGroups' => app(\App\Services\Coth\CothDrinkCatalog::class)->groups(),
         ]);
     }
@@ -543,6 +548,19 @@ class CothController extends Controller
         $quote = $pricing->quoteLines($lines, $settings);
         $first = $lines[0]['table'];
 
+        $phoneStep = $request->query('step') === 'phone';
+        $drinkDate = (string) $request->query('day');
+        if (! in_array($drinkDate, $clean, true)) {
+            $drinkDate = $phoneStep ? $clean[count($clean) - 1] : $clean[0];
+        }
+        $drinkIndex = array_search($drinkDate, $clean, true);
+        $drinkIndex = $drinkIndex === false ? 0 : (int) $drinkIndex;
+        $nextDrink = '';
+        if ($drinkIndex + 1 < count($clean)) {
+            $nextDrink = $clean[$drinkIndex + 1];
+        }
+        $savedDrinks = (isset($stored['drinks']) && is_array($stored['drinks'])) ? $stored['drinks'] : [];
+
         return view('beyond.coth.book', [
             'date' => $clean[0],
             'table' => $first,
@@ -557,7 +575,40 @@ class CothController extends Controller
             'drinkGroups' => app(\App\Services\Coth\CothDrinkCatalog::class)->groups(),
             'planMode' => true,
             'planLines' => $js,
+            'phoneStep' => $phoneStep,
+            'drinkDate' => $drinkDate,
+            'drinkIndex' => $drinkIndex,
+            'drinkCount' => count($clean),
+            'drinkNextLabel' => $nextDrink !== '' ? 'Next: '.Carbon::parse($nextDrink)->format('j F') : 'Next: WhatsApp',
+            'savedDrinks' => $savedDrinks,
         ]);
+    }
+
+    public function saveDrinks(Request $request)
+    {
+        $stored = $request->session()->get('coth.plan', []);
+        $dates = (isset($stored['dates']) && is_array($stored['dates'])) ? array_values($stored['dates']) : [];
+        $date = (string) $request->query('date');
+        if (! count($dates) || ! in_array($date, $dates, true)) {
+            return redirect()->route('coth.book', ['plan' => 1]);
+        }
+        $posted = $request->query('drinks', []);
+        $raw = [];
+        if (is_array($posted) && isset($posted[$date]) && is_array($posted[$date])) {
+            $raw = $posted[$date];
+        }
+        $picked = app(\App\Services\Coth\CothDrinkCatalog::class)->codes($raw);
+        $drinks = (isset($stored['drinks']) && is_array($stored['drinks'])) ? $stored['drinks'] : [];
+        $drinks[$date] = $picked;
+        $stored['drinks'] = $drinks;
+        $request->session()->put('coth.plan', $stored);
+        $index = array_search($date, $dates, true);
+        $next = ($index !== false && $index + 1 < count($dates)) ? $dates[$index + 1] : '';
+        if ($next !== '') {
+            return redirect()->route('coth.book', ['plan' => 1, 'day' => $next]);
+        }
+
+        return redirect()->route('coth.book', ['plan' => 1, 'step' => 'phone']);
     }
 
     /**
@@ -579,8 +630,11 @@ class CothController extends Controller
         $dial = preg_replace('/\D/', '', (string) ($data['dial_code'] ?? ''));
         $local = preg_replace('/\D/', '', (string) ($data['local'] ?? ''));
         if ($dial !== '' && $local !== '') {
-            list($dial, $local) = $this->nationalFromDial($dial, $local);
-            $digits = $dial.$local;
+            try {
+                $digits = preg_replace('/\D/', '', \App\Support\WhatsAppPhone::combine($dial, $local));
+            } catch (\Throwable $e) {
+                $digits = '';
+            }
         } else {
             $raw = (string) ($data['phone'] ?? '');
             $digits = preg_replace('/\D/', '', $raw);
@@ -645,9 +699,14 @@ class CothController extends Controller
             $otp = $auth->createOtp($digits, 'coth_reservation');
             $sent = app(BeyondWasenderService::class)->sendOtp($digits, $otp['code'], 'reservation');
             if (is_array($sent) && empty($sent['success']) && empty($sent['skipped'])) {
-                \Log::warning('coth phone code: '.(isset($sent['error']) ? $sent['error'] : 'not sent'));
+                $error = isset($sent['error']) ? (string) $sent['error'] : '';
+                \Log::warning('coth phone code: '.($error !== '' ? $error : 'not sent'));
+                $message = 'The code could not be sent. Check the number and try again.';
+                if (stripos($error, 'already sent') !== false || stripos($error, 'wait') !== false) {
+                    $message = 'A code was already sent to +'.$digits.'. Wait 3 minutes, then tap Next again.';
+                }
 
-                return response()->json(['message' => 'The code could not be sent. Check the number and try again.'], 422);
+                return response()->json(['message' => $message], 422);
             }
         } catch (\Throwable $e) {
             \Log::warning('coth phone code: '.$e->getMessage());
@@ -683,9 +742,13 @@ class CothController extends Controller
             'dial_code' => 'required|string|max:8',
             'local' => 'required|string|max:32',
         ]);
-        list($dial, $local) = $this->nationalFromDial($data['dial_code'], $data['local']);
-        $digits = $dial.$local;
-        if (strlen($digits) < 10) {
+        try {
+            $combined = \App\Support\WhatsAppPhone::combine($data['dial_code'], $data['local']);
+        } catch (\Throwable $e) {
+            return null;
+        }
+        $digits = preg_replace('/\D/', '', $combined);
+        if ($digits === '' || strlen($digits) < 10) {
             return null;
         }
 
@@ -842,6 +905,9 @@ class CothController extends Controller
         $picks = isset($stored['tables']) && is_array($stored['tables']) ? $stored['tables'] : [];
         $extras = isset($stored['extra']) && is_array($stored['extra']) ? $stored['extra'] : [];
         $postedChairs = isset($data['chairs']) && is_array($data['chairs']) ? $data['chairs'] : [];
+        if ((! isset($data['drinks']) || ! is_array($data['drinks']) || ! count($data['drinks'])) && isset($stored['drinks']) && is_array($stored['drinks'])) {
+            $data['drinks'] = $stored['drinks'];
+        }
         $lines = [];
         foreach ($dates as $date) {
             $code = isset($picks[$date]) ? $picks[$date] : null;

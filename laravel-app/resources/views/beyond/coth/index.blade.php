@@ -83,6 +83,12 @@
         .coth-selected { flex-direction: column; align-items: stretch; }
         .coth-go { text-align: center; }
     }
+    @media (max-width: 640px) {
+        .coth-hero, .coth-dates { grid-template-columns: 1fr; }
+        .coth-count { grid-template-columns: 1fr 1fr; }
+        .coth-date { min-height: 72px; }
+        .coth-land a.coth-go { display: block; text-align: center; }
+    }
 </style>
 @endpush
 @section('content')
@@ -116,15 +122,9 @@
 
     <div class="coth-panel">
         <section class="coth-choose">
+            @include('beyond.coth._stepper', ['current' => 1, 'label' => 'Dates'])
             <div class="coth-choose-head">
                 <h2>Choose your days</h2>
-                <div class="coth-steps" aria-label="Reservation progress">
-                    <span class="is-on"><span class="coth-step-dot">1</span> Date</span>
-                    <span class="coth-step-line"></span>
-                    <span><span class="coth-step-dot">2</span> Table</span>
-                    <span class="coth-step-line"></span>
-                    <span><span class="coth-step-dot">3</span> Reserve</span>
-                </div>
             </div>
             <p style="margin:0 0 8px;color:rgba(246,239,228,.65);font-size:13px;">Tap every day you want. You choose a table for each day — they can be different — then pay once. 2 days is 5% off, then 5% more for each extra day, up to 8 days at 35% off.</p>
             <div class="coth-dates" id="coth-dates">

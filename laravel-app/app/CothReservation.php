@@ -165,10 +165,11 @@ class CothReservation extends Model
             return [];
         }
         $rows = \Illuminate\Support\Facades\DB::table('coth_reservation_days as d')
-            ->leftJoin('coth_tables as t', 't.id', '=', 'd.coth_table_id')
+            ->leftJoin('coth_slots as s', 's.id', '=', 'd.coth_slot_id')
+            ->leftJoin('coth_tables as t', 't.id', '=', 's.coth_table_id')
             ->where('d.coth_reservation_id', $this->id)
             ->orderBy('d.event_date')
-            ->get(['d.event_date', 'd.coth_table_id', 't.code', 't.capacity']);
+            ->get(['d.event_date', 's.coth_table_id as coth_table_id', 't.code', 't.capacity']);
         $out = [];
         foreach ($rows as $row) {
             $out[] = [

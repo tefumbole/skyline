@@ -1,13 +1,13 @@
 @extends('beyond.layout')
 @section('title', 'Payment · '.$reservation->reference)
-@section('body_class', 'bg-[#24160F]')
+@section('body_class', 'bg-[#12100e]')
 @push('head')
 <style>
-    .coth-page { background: #0A0F2A; }
-    .coth-shell { background: #24160F; color: #F6EFE4; }
+    .coth-page { background: #12100e; }
+    .coth-shell { background: #12100e; color: #F6F1EA; }
     .coth-card {
-        border: 1px solid rgba(198,161,91,.4);
-        background: #3C2A1E;
+        border: 1px solid rgba(231, 201, 138, .22);
+        background: linear-gradient(180deg, #24201c 0%, #1a1714 100%);
         box-shadow: 0 18px 40px rgba(0,0,0,.45);
     }
     .coth-pay-card {
@@ -28,9 +28,7 @@
             <a href="{{ route('coth.verify', $reservation->public_token) }}" class="text-sm text-brand-gold">&larr; Back to verification</a>
         </div>
 
-        <div class="mt-4 mb-6">
-            @include('beyond.coth._stepper', ['current' => 3])
-        </div>
+        @include('beyond.coth._stepper', ['current' => 7, 'label' => 'Pay'])
 
         @if (session('not_permitted'))
             <div class="max-w-5xl mx-auto rounded-xl border border-red-400/40 bg-red-500/10 px-4 py-3 text-sm mb-4">{{ session('not_permitted') }}</div>
@@ -40,12 +38,10 @@
             <div class="lg:col-span-3 coth-card rounded-3xl p-6 lg:p-8">
                 <h1 class="font-serif text-3xl m-0">Choose how to pay</h1>
                 <p class="text-white/70 mt-1 mb-4">
-                    @if ($reservation->pay_choice === 'full')
-                        You chose to pay the full amount.
-                    @elseif ($reservation->pay_choice === 'custom')
-                        You chose a custom amount.
+                    @if ($reservation->pay_choice === 'custom')
+                        You chose to increase the deposit.
                     @else
-                        You chose to pay the minimum deposit by mobile money. The minimum is 25,000 FCFA per table.
+                        You chose the minimum deposit. The minimum is 25,000 FCFA per day.
                     @endif
                     Paying <span class="font-semibold text-brand-gold">{{ number_format((int) $reservation->amount_due) }} FCFA</span> confirms this booking for {{ $reservation->stayLabel() }}.
                 </p>
@@ -83,13 +79,6 @@
                     <button class="sm:col-span-2 w-full bg-brand-gold text-[#0A0A0A] font-bold uppercase tracking-[0.12em] rounded-full px-5 py-3 mt-2" type="submit">
                         Pay {{ number_format((int) $reservation->amount_due) }} FCFA
                     </button>
-                </form>
-
-                <form method="POST" action="{{ route('coth.pay', $reservation->public_token) }}" class="mt-4">
-                    @csrf
-                    <input type="hidden" name="method" value="later">
-                    <button class="w-full rounded-full border border-brand-gold text-brand-gold font-bold uppercase tracking-[0.12em] px-5 py-3 bg-transparent" type="submit">Pay later</button>
-                    <p class="text-xs text-white/55 mt-2 text-center">Keep the table now. The full amount stays due.</p>
                 </form>
 
                 <p class="text-xs text-white/55 mt-5">By continuing you accept that the deposit is non-refundable and that this booking covers {{ $reservation->stayLabel() }}.</p>

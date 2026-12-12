@@ -31,10 +31,8 @@
     $isCouch = $t && $t->seating_style === 'couch';
     $dueToday = $r ? (int) $r->amount_due : (int) ($q['deposit_due'] ?? 0);
     $dueLabel = 'Due today (20% deposit)';
-    if ($r && $r->pay_choice === 'full') {
-        $dueLabel = 'Due today (full)';
-    } elseif ($r && $r->pay_choice === 'custom') {
-        $dueLabel = 'Due today (custom)';
+    if ($r && $r->pay_choice === 'custom') {
+        $dueLabel = 'Due today (increased deposit)';
     } elseif ($r && $r->pay_choice === 'later') {
         $dueLabel = 'Due today';
         $dueToday = 0;
@@ -136,7 +134,7 @@
                     <div class="flex justify-between text-sm text-white/70"><span>Balance</span><span id="coth-side-balance">{{ number_format($balance) }} FCFA</span></div>
                 </div>
             </div>
-            <p class="text-xs text-white/50 mt-2">&#9432; The 20% deposit is non-refundable.</p>
+            <p class="text-xs text-white/50 mt-2">The deposit is non-refundable. A larger deposit still leaves a balance.</p>
 
             @if ($extraQty > 0 && $t)
                 <p class="text-xs text-white/70 mt-1">

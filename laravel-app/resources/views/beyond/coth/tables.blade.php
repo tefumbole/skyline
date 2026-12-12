@@ -196,6 +196,9 @@
     }
     @media (max-width: 640px) {
         .coth-exp-grid { grid-template-columns: 1fr; }
+        .coth-seat-bar { padding-right: 0; }
+        .coth-next { width: 100%; }
+        .coth-room { width: 100%; }
     }
     .coth-sec {
         border: 1px solid rgba(197,160,89,.30);
@@ -284,6 +287,11 @@
         <img src="{{ $hero }}" alt="Lounge seating at Chill on the Hill, looking over Bamenda">
     </div>
     <div class="max-w-6xl mx-auto px-4 {{ $section ? '' : 'coth-exp-stage' }}">
+        @include('beyond.coth._stepper', [
+            'current' => 2,
+            'label' => 'People',
+            'hint' => $planCount > 1 ? ('Day '.($planIndex + 1).' of '.$planCount) : '',
+        ])
         <div class="coth-exp-head">
             <div>
                 <a href="{{ route('coth.index') }}" class="coth-exp-kicker">&larr; ALL DATES</a>
@@ -327,26 +335,6 @@
                     </div>
                 @endif
             </div>
-            <ol class="coth-flow" aria-label="Reservation progress">
-                @foreach ($flow as $num => $meta)
-                    @php
-                        $state = $num < ($section ? 3 : 2) ? 'is-done' : ($num === ($section ? 3 : 2) ? 'is-on' : '');
-                    @endphp
-                    <li class="coth-flow-step {{ $state }}">
-                        <span class="coth-flow-dot">
-                            @if ($state === 'is-done')
-                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 13l4 4L19 7" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                            @else
-                                {{ $num }}
-                            @endif
-                        </span>
-                        <small><b>{{ $num }}. {{ $meta[0] }}</b>{{ $meta[1] }}</small>
-                    </li>
-                    @if ($num < 4)
-                        <li class="coth-flow-line" aria-hidden="true"></li>
-                    @endif
-                @endforeach
-            </ol>
         </div>
         @if (session('not_permitted'))<div class="mt-4 rounded-xl border border-red-400/40 bg-red-500/10 px-4 py-3 text-sm">{{ session('not_permitted') }}</div>@endif
 

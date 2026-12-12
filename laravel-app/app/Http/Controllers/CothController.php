@@ -466,6 +466,11 @@ class CothController extends Controller
             'planMode' => false,
             'planLines' => [],
             'phoneStep' => false,
+            'checkoutStep' => 'pay',
+            'pendingPhone' => '',
+            'pendingName' => '',
+            'pendingDial' => '237',
+            'pendingLocal' => '',
             'drinkGroups' => app(\App\Services\Coth\CothDrinkCatalog::class)->groups(),
         ]);
     }
@@ -548,10 +553,22 @@ class CothController extends Controller
         $quote = $pricing->quoteLines($lines, $settings);
         $first = $lines[0]['table'];
 
-        $phoneStep = $request->query('step') === 'phone';
+        $step = (string) $request->query('step');
+        if (! in_array($step, ['review', 'phone', 'code', 'pay'], true)) {
+            $step = 'drinks';
+        }
+        $pendingPhone = (string) $request->session()->get('coth.pending_phone', '');
+        $verifiedPhone = (string) $request->session()->get('coth.verified_phone', '');
+        $verifiedUntil = (int) $request->session()->get('coth.verified_until', 0);
+        if ($step === 'code' && strlen($pendingPhone) < 10) {
+            return redirect()->route('coth.book', ['plan' => 1, 'step' => 'phone']);
+        }
+        if ($step === 'pay' && ($verifiedPhone === '' || $verifiedUntil < time())) {
+            return redirect()->route('coth.book', ['plan' => 1, 'step' => $pendingPhone !== '' ? 'code' : 'phone']);
+        }
         $drinkDate = (string) $request->query('day');
         if (! in_array($drinkDate, $clean, true)) {
-            $drinkDate = $phoneStep ? $clean[count($clean) - 1] : $clean[0];
+            $drinkDate = $step === 'drinks' ? $clean[0] : $clean[count($clean) - 1];
         }
         $drinkIndex = array_search($drinkDate, $clean, true);
         $drinkIndex = $drinkIndex === false ? 0 : (int) $drinkIndex;
@@ -560,6 +577,20 @@ class CothController extends Controller
             $nextDrink = $clean[$drinkIndex + 1];
         }
         $savedDrinks = (isset($stored['drinks']) && is_array($stored['drinks'])) ? $stored['drinks'] : [];
+        $nameByCode = [];
+        foreach (app(\App\Services\Coth\CothDrinkCatalog::class)->all() as $drink) {
+            $nameByCode[$drink['code']] = $drink['name'];
+        }
+        foreach ($js as $i => $line) {
+            $codes = (isset($savedDrinks[$line['date']]) && is_array($savedDrinks[$line['date']])) ? $savedDrinks[$line['date']] : [];
+            $names = [];
+            foreach ($codes as $code) {
+                if (isset($nameByCode[$code])) {
+                    $names[] = $nameByCode[$code];
+                }
+            }
+            $js[$i]['drinks'] = $names;
+        }
 
         return view('beyond.coth.book', [
             'date' => $clean[0],
@@ -575,12 +606,17 @@ class CothController extends Controller
             'drinkGroups' => app(\App\Services\Coth\CothDrinkCatalog::class)->groups(),
             'planMode' => true,
             'planLines' => $js,
-            'phoneStep' => $phoneStep,
+            'phoneStep' => $step === 'phone',
+            'checkoutStep' => $step,
             'drinkDate' => $drinkDate,
             'drinkIndex' => $drinkIndex,
             'drinkCount' => count($clean),
-            'drinkNextLabel' => $nextDrink !== '' ? 'Next: '.Carbon::parse($nextDrink)->format('j F') : 'Next: WhatsApp',
+            'drinkNextLabel' => $nextDrink !== '' ? 'Next: '.Carbon::parse($nextDrink)->format('j F') : 'Next',
             'savedDrinks' => $savedDrinks,
+            'pendingPhone' => $pendingPhone,
+            'pendingName' => (string) $request->session()->get('coth.pending_name', ''),
+            'pendingDial' => (string) $request->session()->get('coth.pending_dial', '237'),
+            'pendingLocal' => (string) $request->session()->get('coth.pending_local', ''),
         ]);
     }
 
@@ -608,7 +644,7 @@ class CothController extends Controller
             return redirect()->route('coth.book', ['plan' => 1, 'day' => $next]);
         }
 
-        return redirect()->route('coth.book', ['plan' => 1, 'step' => 'phone']);
+        return redirect()->route('coth.book', ['plan' => 1, 'step' => 'review']);
     }
 
     /**
@@ -695,6 +731,13 @@ class CothController extends Controller
             return response()->json(['message' => 'Enter a valid WhatsApp number with country code.'], 422);
         }
         $request->session()->forget(['coth.verified_phone', 'coth.verified_until']);
+        $request->session()->put('coth.pending_phone', $digits);
+        $request->session()->put('coth.pending_dial', preg_replace('/\D/', '', (string) $request->input('dial_code')));
+        $request->session()->put('coth.pending_local', preg_replace('/\D/', '', (string) $request->input('local')));
+        $holder = trim((string) $request->input('holder_name', ''));
+        if ($holder !== '') {
+            $request->session()->put('coth.pending_name', substr($holder, 0, 191));
+        }
         try {
             $otp = $auth->createOtp($digits, 'coth_reservation');
             $sent = app(BeyondWasenderService::class)->sendOtp($digits, $otp['code'], 'reservation');
@@ -838,7 +881,7 @@ class CothController extends Controller
             'name' => 'required|string|max:191',
             'phone' => 'required|string|max:32',
             'email' => 'nullable|email|max:191',
-            'pay_choice' => 'required|in:deposit,full,custom,later',
+            'pay_choice' => 'required|in:deposit,custom',
             'custom_amount' => 'nullable|integer|min:0',
             'extra_chairs' => 'nullable|integer|min:0|max:50',
             'terms' => 'accepted',
@@ -885,7 +928,7 @@ class CothController extends Controller
             'name' => 'required|string|max:191',
             'phone' => 'required|string|max:32',
             'email' => 'nullable|email|max:191',
-            'pay_choice' => 'required|in:deposit,full,custom,later',
+            'pay_choice' => 'required|in:deposit,custom',
             'custom_amount' => 'nullable|integer|min:0',
             'terms' => 'accepted',
             'chairs' => 'nullable|array',
@@ -1051,14 +1094,7 @@ class CothController extends Controller
         }
         $method = (string) $request->input('method');
         if ($method === 'later') {
-            try {
-                app(\App\Services\Coth\CothReservationService::class)->confirmPayLater($reservation);
-            } catch (\InvalidArgumentException $e) {
-                return back()->with('not_permitted', $e->getMessage());
-            }
-
-            return redirect()->route('coth.show', $token)
-                ->with('message', 'Your table is reserved. The full amount is still due.');
+            return back()->with('not_permitted', 'A deposit is required to keep this table.');
         }
         $method = $method === 'card' ? 'card' : 'momo';
         if ($method === 'card' && ! $payments->cardConfigured()) {

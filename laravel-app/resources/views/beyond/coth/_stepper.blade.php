@@ -1,52 +1,64 @@
 @php
     $current = (int) ($current ?? 1);
-    $steps = [
-        1 => 'Details',
-        2 => 'Verify phone',
-        3 => 'Payment',
-    ];
+    $total = (int) ($total ?? 7);
+    if ($total < 1) {
+        $total = 7;
+    }
+    if ($current < 1) {
+        $current = 1;
+    }
+    if ($current > $total) {
+        $current = $total;
+    }
+    $label = isset($label) ? (string) $label : 'Details';
+    $hint = isset($hint) ? (string) $hint : '';
+    $percent = (int) round(($current / $total) * 100);
+    if ($percent < 8) {
+        $percent = 8;
+    }
 @endphp
+<nav class="coth-progress" aria-label="Reservation progress">
+    <div class="coth-progress-track"><div class="coth-progress-bar" style="width: {{ $percent }}%"></div></div>
+    <div class="coth-progress-meta">
+        <span>{{ $label }}@if ($hint !== '')<span class="coth-progress-hint"> · {{ $hint }}</span>@endif</span>
+        <span>Step {{ $current }} of {{ $total }}</span>
+    </div>
+</nav>
 <style>
-    .coth-step { display: inline-flex; align-items: center; gap: 10px; }
-    .coth-step-num {
-        display: inline-flex; width: 32px; height: 32px; border-radius: 9999px;
-        align-items: center; justify-content: center; font-weight: 700; font-size: 14px;
-        border: 1px solid rgba(255,255,255,.18); color: rgba(255,255,255,.55);
-        background: rgba(255,255,255,.03);
+    .coth-progress {
+        position: sticky;
+        top: 0;
+        z-index: 30;
+        margin: 0 0 18px;
+        padding: 10px 2px 8px;
+        background: rgba(18, 16, 14, .92);
+        backdrop-filter: blur(10px);
+        -webkit-backdrop-filter: blur(10px);
     }
-    .coth-step-label { font-size: 12px; letter-spacing: .14em; text-transform: uppercase; color: rgba(255,255,255,.55); }
-    .coth-step.is-done .coth-step-num { color: #E8C878; border-color: #C5A059; background: rgba(197,160,89,.08); }
-    .coth-step.is-done .coth-step-label { color: #E8C878; }
-    .coth-step.is-current .coth-step-num { background: #C5A059; color: #0A0A0A; border-color: #C5A059; }
-    .coth-step.is-current .coth-step-label { color: #ffffff; font-weight: 600; }
-    .coth-step-line {
-        flex: 1; height: 1px; min-width: 36px; margin: 0 10px;
-        background: linear-gradient(90deg, rgba(197,160,89,.6), rgba(255,255,255,.12));
+    .coth-progress-track {
+        height: 6px;
+        background: #2a2622;
+        border-radius: 999px;
+        overflow: hidden;
     }
-    @media (max-width: 540px) {
-        .coth-step-label { display: none; }
-        .coth-step-line { min-width: 20px; }
+    .coth-progress-bar {
+        height: 100%;
+        background: linear-gradient(90deg, #c6a15b, #f3dd9a);
+        border-radius: 999px;
+    }
+    .coth-progress-meta {
+        display: flex;
+        justify-content: space-between;
+        gap: 12px;
+        margin-top: 8px;
+        font-size: 12px;
+        font-weight: 700;
+        letter-spacing: .04em;
+        color: #e7d7c3;
+    }
+    .coth-progress-hint { font-weight: 600; color: #cbbba6; }
+    @media (max-width: 640px) {
+        .coth-progress-meta { font-size: 11px; }
+        .coth-progress-hint { display: none; }
     }
 </style>
-<nav aria-label="Reservation progress" class="w-full flex items-center justify-center">
-    <ol class="flex items-center w-full max-w-xl" role="list">
-        @foreach ($steps as $num => $label)
-            @php
-                $state = $num < $current ? 'is-done' : ($num === $current ? 'is-current' : '');
-            @endphp
-            <li class="coth-step {{ $state }}" @if($num === $current) aria-current="step" @endif>
-                <span class="coth-step-num">
-                    @if ($num < $current)
-                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 12l5 5L20 6" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                    @else
-                        {{ $num }}
-                    @endif
-                </span>
-                <span class="coth-step-label">{{ $label }}</span>
-            </li>
-            @if ($num !== array_key_last($steps))
-                <li class="coth-step-line" aria-hidden="true"></li>
-            @endif
-        @endforeach
-    </ol>
-</nav>

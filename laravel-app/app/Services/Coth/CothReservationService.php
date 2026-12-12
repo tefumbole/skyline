@@ -99,11 +99,11 @@ class CothReservationService
             $custom = (int) ($guest['custom_amount'] ?? 0);
             $minimum = (int) $quote['deposit_due'];
             $maximum = (int) $quote['booking_total'];
-            if ($custom < $minimum) {
-                throw new \InvalidArgumentException('Pay at least '.number_format($minimum).' FCFA by mobile money. The minimum deposit is 25,000 FCFA per table.');
+            if ($custom <= $minimum) {
+                throw new \InvalidArgumentException('Increase the deposit above '.number_format($minimum).' FCFA.');
             }
-            if ($custom > $maximum) {
-                throw new \InvalidArgumentException('That amount is above the total ('.number_format($maximum).' FCFA).');
+            if ($custom >= $maximum) {
+                throw new \InvalidArgumentException('That amount pays the reservation in full. Enter less than '.number_format($maximum).' FCFA. The rest stays due.');
             }
             $amountDue = $custom;
         } else {
@@ -259,11 +259,11 @@ class CothReservationService
             $custom = (int) (isset($guest['custom_amount']) ? $guest['custom_amount'] : 0);
             $minimum = (int) $quote['deposit_due'];
             $maximum = (int) $quote['booking_total'];
-            if ($custom < $minimum) {
-                throw new \InvalidArgumentException('Pay at least '.number_format($minimum).' FCFA by mobile money. The minimum deposit is 25,000 FCFA per table.');
+            if ($custom <= $minimum) {
+                throw new \InvalidArgumentException('Increase the deposit above '.number_format($minimum).' FCFA.');
             }
-            if ($custom > $maximum) {
-                throw new \InvalidArgumentException('That amount is above the total ('.number_format($maximum).' FCFA).');
+            if ($custom >= $maximum) {
+                throw new \InvalidArgumentException('That amount pays the reservation in full. Enter less than '.number_format($maximum).' FCFA. The rest stays due.');
             }
             $amountDue = $custom;
         } else {

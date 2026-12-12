@@ -1,16 +1,25 @@
 @extends('beyond.layout')
 @section('title', 'Reserve '.$table->code)
-@section('body_class', 'bg-[#24160F]')
+@section('body_class', 'bg-[#12100e]')
 @push('head')
 <style>
-    .coth-page { background: #24160F; }
-    .coth-shell { background: #24160F; color: #F6EFE4; }
+    .coth-page { background: #12100e; }
+    .coth-shell { background: #12100e; color: #F6F1EA; }
     .coth-card {
-        border: 1px solid rgba(198,161,91,.4);
-        background: #3C2A1E;
+        border: 1px solid rgba(231, 201, 138, .22);
+        background: linear-gradient(180deg, #24201c 0%, #1a1714 100%);
         box-shadow: 0 18px 40px rgba(0,0,0,.35);
     }
-    .coth-field { background: #2A1C14; border: 1px solid rgba(198,161,91,.35); transition: border-color .15s ease; }
+    .coth-field { background: #141210; border: 1px solid rgba(231,201,138,.28); transition: border-color .15s ease; }
+    .coth-phone-row { max-width: 520px; }
+    @media (max-width: 640px) {
+        .coth-shell { padding-left: 12px; padding-right: 12px; }
+        .coth-card { padding: 16px !important; }
+        .coth-phone-row { flex-wrap: wrap; max-width: none; }
+        .coth-phone-row .coth-country { width: 100%; border-right: 0; padding-right: 0; padding-bottom: 6px; }
+        .coth-phone-row #coth-resolve, .coth-phone-row #coth-otp-go { width: 100%; }
+        .coth-next-btn { min-height: 48px; }
+    }
     .coth-field:focus-within { border-color: #E8C878; }
     .coth-country { position: relative; }
     .coth-country-btn {
@@ -60,18 +69,44 @@
 @section('content')
 <div class="coth-shell text-white min-h-[80vh] py-6 px-4">
     <div class="max-w-6xl mx-auto">
-        <div class="flex items-center justify-between flex-wrap gap-4 mb-6">
-            <a href="{{ !empty($phoneStep) ? route('coth.book', ['plan' => 1, 'day' => $drinkDate ?? $date]) : route('coth.tables', ['date' => $date, 'section' => $table->section->code]) }}" class="text-sm text-brand-gold shrink-0">{{ !empty($phoneStep) ? '← Back to drinks' : '← Back to tables' }}</a>
-            <div class="flex-1 min-w-[240px]">
-                @include('beyond.coth._stepper', ['current' => !empty($phoneStep) ? 2 : 1])
-            </div>
-        </div>
+        @php
+            $stepNow = $checkoutStep ?? 'drinks';
+            $progressMap = [
+                'drinks' => [3, 'Drinks'],
+                'review' => [4, 'Your days'],
+                'phone' => [5, 'WhatsApp'],
+                'code' => [6, 'Code'],
+                'pay' => [7, 'Pay'],
+            ];
+            $progress = isset($progressMap[$stepNow]) ? $progressMap[$stepNow] : [3, 'Drinks'];
+            $progressHint = ($stepNow === 'drinks' && ! empty($drinkCount)) ? ('Day '.((int) ($drinkIndex ?? 0) + 1).' of '.(int) $drinkCount) : '';
+            if (! empty($planMode) && $stepNow === 'review') {
+                $backHref = route('coth.book', ['plan' => 1, 'day' => $drinkDate ?? $date]);
+                $backLabel = '← Back to drinks';
+            } elseif (! empty($planMode) && $stepNow === 'phone') {
+                $backHref = route('coth.book', ['plan' => 1, 'step' => 'review']);
+                $backLabel = '← Back';
+            } elseif (! empty($planMode) && $stepNow === 'code') {
+                $backHref = route('coth.book', ['plan' => 1, 'step' => 'phone']);
+                $backLabel = '← Back';
+            } elseif (! empty($planMode) && $stepNow === 'pay') {
+                $backHref = route('coth.book', ['plan' => 1, 'step' => 'code']);
+                $backLabel = '← Back';
+            } else {
+                $backHref = route('coth.tables', ['date' => $date, 'section' => $table->section->code]);
+                $backLabel = '← Back to tables';
+            }
+            $nextAfterPhone = (! empty($planMode) && $stepNow === 'phone') ? route('coth.book', ['plan' => 1, 'step' => 'code'], false) : '';
+            $nextAfterCode = (! empty($planMode) && $stepNow === 'code') ? route('coth.book', ['plan' => 1, 'step' => 'pay'], false) : '';
+        @endphp
+        <a href="{{ $backHref }}" class="text-sm text-brand-gold shrink-0 inline-block mb-3">{{ $backLabel }}</a>
+        @include('beyond.coth._stepper', ['current' => $progress[0], 'label' => $progress[1], 'hint' => $progressHint])
 
         @if (session('not_permitted'))
             <div class="rounded-xl border border-red-400/40 bg-red-500/10 px-4 py-3 text-sm mb-4">{{ session('not_permitted') }}</div>
         @endif
 
-        @if (! empty($planMode) && empty($phoneStep))
+        @if (! empty($planMode) && ($checkoutStep ?? 'drinks') === 'drinks')
             <div class="coth-card rounded-3xl p-6 lg:p-8 space-y-6">
                 <div>
                     <span class="block text-[11px] uppercase tracking-[0.18em] text-white/55 mb-2">Your days</span>
@@ -99,21 +134,70 @@
                         'drinkTitle' => \Carbon\Carbon::parse($drinkDate)->format('l, j F'),
                         'picked' => (isset($savedDrinks[$drinkDate]) && is_array($savedDrinks[$drinkDate])) ? $savedDrinks[$drinkDate] : [],
                     ])
-                    <button type="submit" class="w-full bg-brand-gold text-[#24160F] font-bold uppercase tracking-[0.12em] rounded-full px-5 py-3">{{ $drinkNextLabel }}</button>
+                    <button type="submit" class="coth-next-btn w-full bg-brand-gold text-[#24160F] font-bold uppercase tracking-[0.12em] rounded-full px-5 py-3">{{ $drinkNextLabel }}</button>
                 </form>
+            </div>
+        @elseif (! empty($planMode) && ($checkoutStep ?? '') === 'review')
+            <div class="coth-card rounded-3xl p-6 lg:p-8 space-y-4">
+                <h2 class="text-lg m-0">Your days</h2>
+                @foreach ($planLines as $line)
+                    <div class="rounded-2xl border border-white/10 px-3 py-3">
+                        <div class="font-semibold">{{ $line['label'] }}</div>
+                        <div class="text-sm text-white/70">{{ (int) ($line['people'] ?? 0) }} {{ (int) ($line['people'] ?? 0) === 1 ? 'person' : 'people' }} · {{ $line['section'] }}</div>
+                        <div class="text-sm text-brand-gold mt-1">{{ ! empty($line['drinks']) ? implode(' · ', $line['drinks']) : 'No bottles chosen' }}</div>
+                    </div>
+                @endforeach
+                <a href="{{ route('coth.book', ['plan' => 1, 'step' => 'phone']) }}" class="coth-next-btn w-full bg-brand-gold text-[#24160F] font-bold uppercase tracking-[0.12em] rounded-full px-5 py-3 flex items-center justify-center">Next</a>
+            </div>
+        @elseif (! empty($planMode) && ($checkoutStep ?? '') === 'phone')
+            <div id="coth-phone-card" class="coth-card rounded-3xl p-6 lg:p-8">
+                <h2 class="text-lg m-0 mb-4">WhatsApp Number</h2>
+                <div class="coth-field coth-phone-row rounded-2xl flex items-center px-3 py-2 gap-2">
+                    <div class="coth-country border-r border-white/15 pr-2" id="coth-country">
+                        <button type="button" class="coth-country-btn" id="coth-country-btn" aria-haspopup="listbox" aria-expanded="false">
+                            <span id="coth-country-label">Cameroon +237</span>
+                        </button>
+                        <div class="coth-country-menu" id="coth-country-menu" hidden>
+                            <input id="coth-country-search" type="search" placeholder="Search country" autocomplete="off" aria-label="Search country">
+                            <ul id="coth-country-list" role="listbox"></ul>
+                        </div>
+                        <input type="hidden" id="coth-dial" value="237">
+                    </div>
+                    <input id="coth-local" data-wa-phone="off" required inputmode="tel" autocomplete="tel-national" placeholder="Number" class="flex-1 bg-transparent outline-none text-white placeholder-white/35 min-w-0">
+                    <input type="hidden" id="coth-phone-hidden" value="">
+                    <button type="button" id="coth-resolve" class="coth-next-btn shrink-0 text-xs font-bold uppercase tracking-[0.14em] bg-brand-gold text-[#24160F] rounded-full px-4 py-2">Next</button>
+                </div>
+                <p id="coth-phone-err" class="text-xs text-red-300 mt-2 coth-hidden"></p>
+            </div>
+        @elseif (! empty($planMode) && ($checkoutStep ?? '') === 'code')
+            <div class="coth-card rounded-3xl p-6 lg:p-8">
+                <h2 class="text-lg m-0 mb-4">WhatsApp code</h2>
+                <div class="coth-field coth-phone-row rounded-2xl flex items-center px-4 py-3 gap-3">
+                    <input id="coth-otp" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6-digit code" class="coth-otp-input">
+                    <button type="button" id="coth-otp-go" class="coth-next-btn shrink-0 text-xs font-bold uppercase tracking-[0.14em] bg-brand-gold text-[#24160F] rounded-full px-4 py-2">Verify</button>
+                </div>
+                <div class="flex items-center justify-between gap-3 mt-3 max-w-md">
+                    <p id="coth-otp-err" class="text-xs text-red-300 m-0 coth-hidden"></p>
+                    <button type="button" id="coth-otp-resend" class="text-sm text-brand-gold underline bg-transparent border-0 p-0">Resend code</button>
+                </div>
+                <input type="hidden" id="coth-phone-hidden" value="{{ $pendingPhone ?? '' }}">
+                <input type="hidden" id="coth-dial" value="{{ $pendingDial ?? '237' }}">
+                <input type="hidden" id="coth-local" value="{{ $pendingLocal ?? '' }}">
             </div>
         @else
         <form id="coth-form" method="POST" action="{{ route('coth.hold') }}" class="coth-form space-y-6">
-            <div class="coth-card rounded-3xl p-6 lg:p-8 space-y-6">
+            <div class="coth-card rounded-3xl p-6 lg:p-8 space-y-6 {{ (! empty($planMode) && ($checkoutStep ?? '') === 'pay') ? 'coth-hidden' : '' }}">
                 @csrf
                 <input type="hidden" name="table_id" value="{{ $table->id }}">
                 <input type="hidden" name="event_date" value="{{ $date }}">
                 <input type="hidden" name="nights" id="coth-nights" value="{{ ! empty($planMode) ? count($planLines) : (int) old('nights', 1) }}">
                 @if (! empty($planMode))
                     <input type="hidden" name="booking_plan" value="1">
+                    <input type="hidden" name="phone" id="coth-phone-hidden" value="{{ old('phone', $pendingPhone ?? '') }}">
                 @endif
 
-                @if (! empty($planMode))
+                @if (! empty($planMode) && ($checkoutStep ?? '') !== 'pay')
+                {{-- days stay on the review page --}}
                     <div>
                         <span class="block text-[11px] uppercase tracking-[0.18em] text-white/55 mb-2">Your days</span>
                         <div class="space-y-2">
@@ -137,7 +221,7 @@
                         </div>
                         <p class="text-xs text-white/55 mt-2 m-0" id="coth-stay-line">Each day has a minimum deposit of 25,000 XAF. {{ count($planLines) }} {{ count($planLines) === 1 ? 'day is' : 'days is' }} {{ number_format(25000 * count($planLines)) }} XAF.</p>
                     </div>
-                @else
+                @elseif (empty($planMode))
                 <div>
                     <span class="block text-[11px] uppercase tracking-[0.18em] text-white/55 mb-2">How many days</span>
                     <div class="flex flex-wrap gap-2" id="coth-days">
@@ -187,11 +271,11 @@
                 @endif
             </div>
 
+            @if (empty($planMode))
             {{-- WhatsApp number + verification, full width at the bottom. --}}
             <div id="coth-phone-card" class="coth-card rounded-3xl p-6 lg:p-8 space-y-4">
                 <div>
-                    <h2 class="text-lg m-0">Your WhatsApp number</h2>
-                    <p class="text-sm text-white/60 mt-1 m-0">Enter the WhatsApp number and tap Next. We send a 6-digit code to verify it.</p>
+                    <h2 class="text-lg m-0">WhatsApp Number</h2>
                 </div>
                 <div>
                     <label class="block">
@@ -213,7 +297,6 @@
                             <button type="button" id="coth-resolve" class="shrink-0 text-xs font-bold uppercase tracking-[0.14em] bg-brand-gold text-[#24160F] rounded-full px-4 py-2">Next</button>
                         </div>
                     </label>
-                    <p class="text-xs text-white/50 mt-2" id="coth-phone-preview">Cameroon +237 is added in front of the number you type.</p>
                     <p id="coth-phone-err" class="text-xs text-red-300 mt-2 coth-hidden"></p>
                 </div>
                 <div id="coth-otp-box" class="space-y-3 coth-hidden">
@@ -230,9 +313,9 @@
                     </div>
                 </div>
             </div>
+            @endif
 
-            {{-- Step 2: name, email, payment — revealed after the WhatsApp code is accepted. --}}
-            <div id="coth-step-2" class="coth-card rounded-3xl p-6 lg:p-8 space-y-5 coth-hidden">
+            <div id="coth-step-2" class="coth-card rounded-3xl p-6 lg:p-8 space-y-5 {{ (! empty($planMode) && ($checkoutStep ?? '') === 'pay') ? '' : 'coth-hidden' }}">
                     <div>
                         <label class="block">
                             <span class="flex items-center justify-between mb-2">
@@ -241,7 +324,7 @@
                             </span>
                             <div class="coth-field rounded-2xl flex items-center px-4 py-3 gap-3">
                                 <span class="opacity-70">&#128100;</span>
-                                <input id="coth-name" name="name" value="{{ old('name') }}" required placeholder="Your name" class="flex-1 bg-transparent outline-none text-white placeholder-white/35">
+                                <input id="coth-name" name="name" value="{{ old('name', $pendingName ?? '') }}" required placeholder="Your name" class="flex-1 bg-transparent outline-none text-white placeholder-white/35">
                             </div>
                             <p id="coth-name-note" class="text-xs text-white/55 mt-2 coth-hidden">You can edit this name.</p>
                         </label>
@@ -266,26 +349,14 @@
                                 <span class="text-xs text-white/55" id="coth-deposit-note">25,000 XAF per day</span>
                             </label>
                             <label class="coth-pay-opt rounded-2xl px-4 py-3 cursor-pointer block" data-pay>
-                                <input type="radio" name="pay_choice" value="full" @if(old('pay_choice')==='full') checked @endif class="mr-2 align-middle">
-                                <span class="text-[11px] uppercase tracking-[0.18em] text-white/55">Pay in full</span>
-                                <span class="block font-semibold mt-1">Whole reservation</span>
-                                <span class="text-xs text-white/55">Paid today, with no balance left</span>
-                            </label>
-                            <label class="coth-pay-opt rounded-2xl px-4 py-3 cursor-pointer block sm:col-span-2" data-pay>
                                 <input type="radio" name="pay_choice" value="custom" id="coth-pay-custom" @if(old('pay_choice')==='custom') checked @endif class="mr-2 align-middle">
-                                <span class="text-[11px] uppercase tracking-[0.18em] text-white/55">Custom amount</span>
+                                <span class="text-[11px] uppercase tracking-[0.18em] text-white/55">Increase deposit</span>
                                 <span class="mt-2 flex items-center gap-2">
-                                    <input id="coth-custom" name="custom_amount" inputmode="numeric" type="number" min="{{ (int) $quote['deposit_due'] }}" max="{{ (int) $quote['booking_total'] }}" value="{{ old('custom_amount', (int) $quote['deposit_due']) }}" class="w-40 bg-transparent outline-none text-white font-semibold border-b border-brand-gold/50">
+                                    <input id="coth-custom" name="custom_amount" inputmode="numeric" type="number" min="{{ (int) $quote['deposit_due'] + 1 }}" max="{{ max((int) $quote['deposit_due'] + 1, (int) $quote['booking_total'] - 1) }}" value="{{ old('custom_amount', (int) $quote['deposit_due'] + 1) }}" class="w-40 bg-transparent outline-none text-white font-semibold border-b border-brand-gold/50">
                                     <span class="text-sm text-white/70">FCFA</span>
                                 </span>
-                                <span class="text-xs text-white/55" id="coth-custom-min">At least {{ number_format((int) $quote['deposit_due']) }} FCFA by mobile money</span>
+                                <span class="text-xs text-white/55" id="coth-custom-min">More than {{ number_format((int) $quote['deposit_due']) }} FCFA. The rest stays due.</span>
                                 <p id="coth-custom-err" class="text-xs text-red-300 mt-1 coth-hidden"></p>
-                            </label>
-                            <label class="coth-pay-opt rounded-2xl px-4 py-3 cursor-pointer block sm:col-span-2" data-pay>
-                                <input type="radio" name="pay_choice" value="later" id="coth-pay-later" @if(old('pay_choice')==='later') checked @endif class="mr-2 align-middle">
-                                <span class="text-[11px] uppercase tracking-[0.18em] text-white/55">Pay later</span>
-                                <span class="block font-semibold mt-1">0 FCFA today</span>
-                                <span class="text-xs text-white/55">The table is reserved. The full amount stays due.</span>
                             </label>
                         </div>
                     </div>
@@ -295,10 +366,9 @@
                         <span id="coth-terms-copy">I accept that the deposit is non-refundable and that this booking is for the date shown only.</span>
                     </label>
 
-                    <button id="coth-submit" class="w-full bg-brand-gold text-[#0A0A0A] font-bold uppercase tracking-[0.12em] rounded-full px-5 py-3 flex items-center justify-center gap-2" type="submit">
+                    <button id="coth-submit" class="coth-next-btn w-full bg-brand-gold text-[#0A0A0A] font-bold uppercase tracking-[0.12em] rounded-full px-5 py-3 flex items-center justify-center gap-2" type="submit">
                         Continue to payment &rarr;
                     </button>
-                    <p class="text-xs text-white/55 text-center -mt-2">The WhatsApp code must be accepted before this booking is saved.</p>
             </div>
         </form>
         @endif
@@ -309,8 +379,11 @@
 @push('scripts')
 <script>
 (function () {
-    if (!document.getElementById('coth-resolve')) return;
+    if (!document.getElementById('coth-resolve') && !document.getElementById('coth-otp-go') && !document.getElementById('coth-form')) return;
     var csrf = @json(csrf_token());
+    var nextAfterPhone = @json($nextAfterPhone ?? '');
+    var nextAfterCode = @json($nextAfterCode ?? '');
+    var holderName = @json((string) ($pendingName ?? ''));
     var resolveUrl = @json(route('coth.resolve-phone', [], false));
     var codeUrl = @json(route('coth.phone-code', [], false));
     var checkUrl = @json(route('coth.phone-check', [], false));
@@ -339,11 +412,12 @@
     var oldPhone = @json((string) old('phone'));
     var verifiedPhone = @json((string) session('coth.verified_phone', ''));
     var phoneReady = false;
+    if (hidden && hidden.value && !btn) phoneReady = true;
 
-    function showErr(msg) { errBox.textContent = msg; errBox.classList.remove('coth-hidden'); }
-    function clearErr() { errBox.classList.add('coth-hidden'); errBox.textContent = ''; }
-    function showOtpErr(msg) { otpErr.textContent = msg; otpErr.classList.remove('coth-hidden'); }
-    function clearOtpErr() { otpErr.classList.add('coth-hidden'); otpErr.textContent = ''; }
+    function showErr(msg) { if (!errBox) return; errBox.textContent = msg; errBox.classList.remove('coth-hidden'); }
+    function clearErr() { if (!errBox) return; errBox.classList.add('coth-hidden'); errBox.textContent = ''; }
+    function showOtpErr(msg) { if (!otpErr) return; otpErr.textContent = msg; otpErr.classList.remove('coth-hidden'); }
+    function clearOtpErr() { if (!otpErr) return; otpErr.classList.add('coth-hidden'); otpErr.textContent = ''; }
     function resetBtn(label) { btn.disabled = false; btn.innerHTML = label; }
     function selectedCountry() {
         var dialCode = dial.value;
@@ -408,8 +482,8 @@
     }
     function forgetVerification() {
         phoneReady = false;
-        hidden.value = '';
-        step2.classList.add('coth-hidden');
+        if (hidden) hidden.value = '';
+        if (step2) step2.classList.add('coth-hidden');
         if (otpBox) otpBox.classList.add('coth-hidden');
         if (otpInput) otpInput.value = '';
     }
@@ -447,6 +521,8 @@
         });
     }
     function applyName(b, dialCode) {
+        holderName = (b && b.name) ? b.name : holderName;
+        if (!name) return;
         if (b.name) {
             name.value = b.name;
             srcLabel.classList.remove('coth-hidden');
@@ -464,7 +540,7 @@
         var dialCode = dial.value;
         var raw = nationalDigits(local.value, dialCode);
         clearOtpErr();
-        return postJson(codeUrl, {dial_code: dialCode, local: raw}).then(function (res) {
+        return postJson(codeUrl, {dial_code: dialCode, local: raw, holder_name: holderName}).then(function (res) {
             if (!res.ok) {
                 var message = res.body && res.body.message ? res.body.message : 'The code could not be sent. Check the number and try again.';
                 showErr(message);
@@ -495,9 +571,10 @@
         })
         .then(function (sent) {
             if (sent === 'stop') return;
+            if (!sent) { resetBtn('Next'); return; }
+            if (nextAfterPhone) { window.location = nextAfterPhone; return; }
             resetBtn('Change');
-            if (!sent) return;
-            otpBox.classList.remove('coth-hidden');
+            if (otpBox) otpBox.classList.remove('coth-hidden');
             if (otpInput) otpInput.focus();
         })
         .catch(function () {
@@ -515,9 +592,10 @@
             otpGo.disabled = false;
             if (!res.ok) { showOtpErr(res.body && res.body.message ? res.body.message : 'That code is not valid.'); return; }
             phoneReady = true;
-            if (res.body && res.body.phone) hidden.value = res.body.phone;
-            step2.classList.remove('coth-hidden');
-            if (!name.value) setTimeout(function () { name.focus(); }, 50);
+            if (res.body && res.body.phone && hidden) hidden.value = res.body.phone;
+            if (nextAfterCode) { window.location = nextAfterCode; return; }
+            if (step2) step2.classList.remove('coth-hidden');
+            if (name && !name.value) setTimeout(function () { name.focus(); }, 50);
         })
         .catch(function () {
             otpGo.disabled = false;
@@ -536,29 +614,35 @@
         });
     }
 
-    paintCountry();
-    renderCountries('');
-    countryBtn.addEventListener('click', function () {
-        if (countryMenu.hidden) openCountries();
-        else closeCountries();
-    });
-    countrySearch.addEventListener('input', function () { renderCountries(countrySearch.value); });
-    countrySearch.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeCountries(); });
-    document.addEventListener('click', function (e) {
-        if (!e.target.closest || !e.target.closest('#coth-country')) closeCountries();
-    });
-    local.addEventListener('input', function () {
-        forgetVerification();
-        paintPreview();
-    });
-    btn.addEventListener('click', resolve);
-    local.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); resolve(); } });
-    otpGo.addEventListener('click', verifyCode);
-    otpInput.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); verifyCode(); } });
-    otpResend.addEventListener('click', function () {
-        otpResend.disabled = true;
-        sendCode().then(function () { otpResend.disabled = false; });
-    });
+    if (countryBtn && countryLabel && local && btn) {
+        paintCountry();
+        renderCountries('');
+        countryBtn.addEventListener('click', function () {
+            if (countryMenu.hidden) openCountries();
+            else closeCountries();
+        });
+        countrySearch.addEventListener('input', function () { renderCountries(countrySearch.value); });
+        countrySearch.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeCountries(); });
+        document.addEventListener('click', function (e) {
+            if (!e.target.closest || !e.target.closest('#coth-country')) closeCountries();
+        });
+        local.addEventListener('input', function () {
+            forgetVerification();
+            paintPreview();
+        });
+        btn.addEventListener('click', resolve);
+        local.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); resolve(); } });
+    }
+    if (otpGo && otpInput) {
+        otpGo.addEventListener('click', verifyCode);
+        otpInput.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); verifyCode(); } });
+    }
+    if (otpResend) {
+        otpResend.addEventListener('click', function () {
+            otpResend.disabled = true;
+            sendCode().then(function () { otpResend.disabled = false; });
+        });
+    }
 
     // Extra-chairs qty controls + live price breakdown.
     var qtyInput = document.getElementById('coth-qty');
@@ -581,6 +665,7 @@
 
     function fmt(n) { return (Math.max(0, Math.round(n))).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ','); }
     function sync() {
+        if (!qtyInput) return;
         var planListTotal = 0;
         var planChairGross = 0;
         if (planLines.length) {
@@ -712,37 +797,29 @@
         var customInput = document.getElementById('coth-custom');
         var customRadio = document.getElementById('coth-pay-custom');
         var customErr = document.getElementById('coth-custom-err');
+        var increaseFloor = deposit + 1;
+        var increaseCeil = bookingTotal > increaseFloor ? bookingTotal - 1 : increaseFloor;
         if (customInput) {
-            customInput.min = String(deposit);
-            customInput.max = String(bookingTotal);
+            customInput.min = String(increaseFloor);
+            customInput.max = String(increaseCeil);
             var minNote = document.getElementById('coth-custom-min');
-            if (minNote) minNote.textContent = 'At least ' + fmt(deposit) + ' FCFA by mobile money';
+            if (minNote) minNote.textContent = 'More than ' + fmt(deposit) + ' FCFA. The rest stays due.';
         }
         var due = deposit;
         var dueLabel = 'Due today (minimum deposit)';
         if (customRadio && customRadio.checked) {
             var typed = parseInt(customInput && customInput.value ? customInput.value : '0', 10);
-            if (isNaN(typed)) typed = deposit;
-            if (typed < deposit) {
-                if (customErr) { customErr.textContent = 'Minimum is ' + fmt(deposit) + ' FCFA.'; customErr.classList.remove('coth-hidden'); }
-            } else if (typed > bookingTotal) {
-                if (customErr) { customErr.textContent = 'That amount is above this reservation.'; customErr.classList.remove('coth-hidden'); }
+            if (isNaN(typed)) typed = increaseFloor;
+            if (typed <= deposit) {
+                if (customErr) { customErr.textContent = 'Increase the deposit above ' + fmt(deposit) + ' FCFA.'; customErr.classList.remove('coth-hidden'); }
+            } else if (typed >= bookingTotal) {
+                if (customErr) { customErr.textContent = 'That pays the reservation in full. Enter less than ' + fmt(bookingTotal) + ' FCFA.'; customErr.classList.remove('coth-hidden'); }
             } else if (customErr) {
                 customErr.classList.add('coth-hidden');
             }
-            due = Math.min(bookingTotal, Math.max(deposit, isNaN(typed) ? deposit : typed));
-            dueLabel = 'Due today (custom)';
+            due = Math.min(increaseCeil, Math.max(increaseFloor, isNaN(typed) ? increaseFloor : typed));
+            dueLabel = 'Due today (increased deposit)';
             balance = Math.max(0, bookingTotal - due);
-        } else if (document.querySelector('input[name="pay_choice"][value="full"]') && document.querySelector('input[name="pay_choice"][value="full"]').checked) {
-            due = bookingTotal;
-            dueLabel = 'Due today (full)';
-            balance = 0;
-            if (customErr) customErr.classList.add('coth-hidden');
-        } else if (document.getElementById('coth-pay-later') && document.getElementById('coth-pay-later').checked) {
-            due = 0;
-            dueLabel = 'Due today';
-            balance = bookingTotal;
-            if (customErr) customErr.classList.add('coth-hidden');
         } else if (customErr) {
             customErr.classList.add('coth-hidden');
         }
@@ -755,15 +832,12 @@
         if (sideBal) sideBal.textContent = fmt(bookingTotal - due) + ' FCFA';
         var terms = document.getElementById('coth-terms-copy');
         var submit = document.getElementById('coth-submit');
-        var later = document.getElementById('coth-pay-later') && document.getElementById('coth-pay-later').checked;
         if (terms) {
             var cover = nights > 1 ? ('this booking covers ' + nights + ' open days' + (stay ? ' (' + stay.label + ')' : '') + '.') : 'this booking is for the date shown only.';
             if (stay && stay.closed && stay.closed.length) cover += ' ' + stay.closed.join(' and ') + (stay.closed.length > 1 ? ' are' : ' is') + ' closed and not charged.';
-            terms.textContent = later
-                ? 'I accept that the full amount stays due and that ' + cover
-                : 'I accept that the deposit is non-refundable and that ' + cover;
+            terms.textContent = 'I accept that the deposit is non-refundable and that ' + cover;
         }
-        if (submit) submit.textContent = later ? 'Reserve and pay later' : 'Continue to payment';
+        if (submit) submit.textContent = 'Continue to payment';
 
         if (guestLine) {
             if (q > 0) {
@@ -816,7 +890,7 @@
         });
     });
 
-    // Expand step 2 when the server returned validation errors with old inputs.
+    if (document.getElementById('coth-form')) {
     sync();
     document.getElementById('coth-form').addEventListener('submit', function (e) {
         if (!hidden.value || !phoneReady) {
@@ -836,10 +910,11 @@
             }
         }
     });
-    if (oldPhone && verifiedPhone && String(oldPhone).replace(/\D/g, '') === String(verifiedPhone).replace(/\D/g, '')) {
+    if (oldPhone && verifiedPhone && hidden && String(oldPhone).replace(/\D/g, '') === String(verifiedPhone).replace(/\D/g, '')) {
         hidden.value = oldPhone;
         phoneReady = true;
-        step2.classList.remove('coth-hidden');
+        if (step2) step2.classList.remove('coth-hidden');
+    }
     }
 })();
 </script>

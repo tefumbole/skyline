@@ -98,12 +98,16 @@
             }
             $nextAfterPhone = (! empty($planMode) && $stepNow === 'phone') ? route('coth.book', ['plan' => 1, 'step' => 'code'], false) : '';
             $nextAfterCode = (! empty($planMode) && $stepNow === 'code') ? route('coth.book', ['plan' => 1, 'step' => 'pay'], false) : '';
+            $nextAfterOffline = (! empty($planMode) && $stepNow === 'phone') ? route('coth.book', ['plan' => 1, 'step' => 'pay'], false) : '';
         @endphp
         <a href="{{ $backHref }}" class="text-sm text-brand-gold shrink-0 inline-block mb-3">{{ $backLabel }}</a>
         @include('beyond.coth._stepper', ['current' => $progress[0], 'label' => $progress[1], 'hint' => $progressHint])
 
         @if (session('not_permitted'))
             <div class="rounded-xl border border-red-400/40 bg-red-500/10 px-4 py-3 text-sm mb-4">{{ session('not_permitted') }}</div>
+        @endif
+        @if (session('message'))
+            <div class="rounded-xl border border-brand-gold/40 bg-brand-gold/10 px-4 py-3 text-sm mb-4">{{ session('message') }}</div>
         @endif
 
         @if (! empty($planMode) && ($checkoutStep ?? 'drinks') === 'drinks')
@@ -387,6 +391,7 @@
     var resolveUrl = @json(route('coth.resolve-phone', [], false));
     var codeUrl = @json(route('coth.phone-code', [], false));
     var checkUrl = @json(route('coth.phone-check', [], false));
+    var nextAfterOffline = @json(isset($nextAfterOffline) ? $nextAfterOffline : '');
     var countries = @json($countries ?? []);
 
     var dial = document.getElementById('coth-dial');
@@ -547,6 +552,10 @@
                 showOtpErr(message);
                 return false;
             }
+            if (res.body && res.body.proceed) {
+                if (res.body.phone && hidden) hidden.value = res.body.phone;
+                return 'proceed';
+            }
             return true;
         });
     }
@@ -571,6 +580,14 @@
         })
         .then(function (sent) {
             if (sent === 'stop') return;
+            if (sent === 'proceed') {
+                phoneReady = true;
+                if (nextAfterOffline) { window.location = nextAfterOffline; return; }
+                resetBtn('Change');
+                if (step2) step2.classList.remove('coth-hidden');
+                showErr('WhatsApp could not send a code just now. Continue with this number.');
+                return;
+            }
             if (!sent) { resetBtn('Next'); return; }
             if (nextAfterPhone) { window.location = nextAfterPhone; return; }
             resetBtn('Change');

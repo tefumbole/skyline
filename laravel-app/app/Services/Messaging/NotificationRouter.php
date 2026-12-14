@@ -214,15 +214,25 @@ class NotificationRouter
         $hourKey = 'wa-otp-hour:'.substr(sha1($tail), 0, 20);
         if ($tail !== '') {
             $sentThisHour = (int) \Illuminate\Support\Facades\Cache::get($hourKey, 0);
-            // A reservation code is sent when the guest taps Next. Do not hold
-            // that tap for 3 minutes; the hourly cap still stops a loop.
-            $held = $purpose !== 'reservation' && ! \Illuminate\Support\Facades\Cache::add($limitKey, 1, now()->addMinutes(3));
-            if ($sentThisHour >= 3 || $held) {
-                return [
-                    'success' => false,
-                    'error' => 'A code was already sent. Wait 3 minutes before requesting another.',
-                    'provider' => 'none',
-                ];
+            if ($purpose === 'reservation') {
+                // A booking code is one tap. A short pause stops a double tap
+                // without blocking the guest who checks the number and tries again.
+                if (! \Illuminate\Support\Facades\Cache::add('wa-otp-resv:'.$tail, 1, now()->addSeconds(20))) {
+                    return [
+                        'success' => false,
+                        'error' => 'A code was already sent. Wait a moment, then tap Next again.',
+                        'provider' => 'none',
+                    ];
+                }
+            } else {
+                $held = ! \Illuminate\Support\Facades\Cache::add($limitKey, 1, now()->addMinutes(3));
+                if ($sentThisHour >= 3 || $held) {
+                    return [
+                        'success' => false,
+                        'error' => 'A code was already sent. Wait 3 minutes before requesting another.',
+                        'provider' => 'none',
+                    ];
+                }
             }
         }
 
@@ -283,6 +293,7 @@ class NotificationRouter
             \Illuminate\Support\Facades\Cache::put($hourKey, ((int) \Illuminate\Support\Facades\Cache::get($hourKey, 0)) + 1, now()->addMinutes(30));
         } elseif ($tail !== '') {
             \Illuminate\Support\Facades\Cache::forget($limitKey);
+            \Illuminate\Support\Facades\Cache::forget('wa-otp-resv:'.$tail);
         }
 
         return $result;

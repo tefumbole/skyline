@@ -738,26 +738,77 @@ class CothController extends Controller
         if ($holder !== '') {
             $request->session()->put('coth.pending_name', substr($holder, 0, 191));
         }
+        if ($this->whatsappSenderDown()) {
+            return $this->acceptPhoneWithoutCode($request, $digits);
+        }
         try {
-            $otp = $auth->createOtp($digits, 'coth_reservation');
-            $sent = app(BeyondWasenderService::class)->sendOtp($digits, $otp['code'], 'reservation');
+            $otp = $auth->createOtp($digits, 'coth_reservation', 10);
+            $sent = app(BeyondWasenderService::class)->sendOtp($digits, $otp['code'], 'reservation', 10);
             if (is_array($sent) && empty($sent['success']) && empty($sent['skipped'])) {
                 $error = isset($sent['error']) ? (string) $sent['error'] : '';
                 \Log::warning('coth phone code: '.($error !== '' ? $error : 'not sent'));
+                if ($this->senderFailureIsOffline($error)) {
+                    return $this->acceptPhoneWithoutCode($request, $digits);
+                }
                 $message = 'The code could not be sent. Check the number and try again.';
                 if (stripos($error, 'already sent') !== false || stripos($error, 'wait') !== false) {
-                    $message = 'A code was already sent to +'.$digits.'. Wait 3 minutes, then tap Next again.';
+                    $message = 'A code was already sent to +'.$digits.'. Wait a moment, then tap Next again.';
                 }
 
                 return response()->json(['message' => $message], 422);
             }
         } catch (\Throwable $e) {
             \Log::warning('coth phone code: '.$e->getMessage());
+            if ($this->senderFailureIsOffline($e->getMessage())) {
+                return $this->acceptPhoneWithoutCode($request, $digits);
+            }
 
             return response()->json(['message' => 'The code could not be sent. Check the number and try again.'], 422);
         }
 
+        $request->session()->forget('coth.phone_unverified');
+
         return response()->json(['sent' => true, 'phone' => $digits]);
+    }
+
+    /**
+     * The hotel WhatsApp line is logged out, so a code cannot be delivered.
+     * Keep the number the guest typed and let the booking continue.
+     */
+    protected function acceptPhoneWithoutCode(Request $request, $digits)
+    {
+        \Log::warning('coth phone code skipped: WhatsApp session is not connected');
+        $request->session()->put('coth.verified_phone', $digits);
+        $request->session()->put('coth.verified_until', time() + (20 * 60));
+        $request->session()->put('coth.phone_unverified', 1);
+        $request->session()->flash('message', 'WhatsApp could not send a code just now. Continue with this number.');
+
+        return response()->json(['sent' => false, 'proceed' => true, 'phone' => $digits]);
+    }
+
+    protected function whatsappSenderDown()
+    {
+        try {
+            $status = app(\App\Services\WhatsApp\WhatsAppSessionStatusService::class)->status(true);
+        } catch (\Throwable $e) {
+            return false;
+        }
+        if (! empty($status['connected'])) {
+            return false;
+        }
+        $state = strtolower((string) (isset($status['status']) ? $status['status'] : ''));
+
+        return in_array($state, ['logged_out', 'disconnected', 'expired', 'not_connected'], true);
+    }
+
+    protected function senderFailureIsOffline($error)
+    {
+        $error = strtolower((string) $error);
+
+        return strpos($error, 'not connected') !== false
+            || strpos($error, 'logged out') !== false
+            || strpos($error, 'logged_out') !== false
+            || strpos($error, 'please connect your session') !== false;
     }
 
     public function checkPhoneCode(Request $request, BeyondAuthService $auth)
@@ -775,6 +826,7 @@ class CothController extends Controller
         }
         $request->session()->put('coth.verified_phone', $digits);
         $request->session()->put('coth.verified_until', time() + (20 * 60));
+        $request->session()->forget('coth.phone_unverified');
 
         return response()->json(['verified' => true, 'phone' => $digits]);
     }

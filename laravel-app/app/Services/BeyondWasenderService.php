@@ -159,11 +159,11 @@ class BeyondWasenderService
         return WhatsAppPhone::forWasender($phone);
     }
 
-    public function sendOtp($phone, $code, $label = 'login')
+    public function sendOtp($phone, $code, $label = 'login', $minutes = 3)
     {
         // Route through NotificationRouter (Twilio Content SID when configured, else Wasender).
         return app(\App\Services\Messaging\NotificationRouter::class)
-            ->sendWhatsAppOtp($phone, $code, $label, 3);
+            ->sendWhatsAppOtp($phone, $code, $label, $minutes);
     }
 
     /**

@@ -98,16 +98,17 @@ class BeyondAuthService
         );
     }
 
-    public function createOtp($phone, $purpose = 'login')
+    public function createOtp($phone, $purpose = 'login', $minutes = 3)
     {
         $formatted = $this->whatsapp->formatPhone($phone);
         $code = (string) random_int(100000, 999999);
+        $minutes = max(1, (int) $minutes);
 
         BeyondOtpSession::create([
             'id' => (string) Str::uuid(),
             'phone' => $formatted,
             'otp' => $code,
-            'expires_at' => now()->addMinutes(3),
+            'expires_at' => now()->addMinutes($minutes),
             'attempts' => 0,
             'resend_count' => 0,
             'purpose' => $purpose,

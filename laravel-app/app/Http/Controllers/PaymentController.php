@@ -1575,6 +1575,8 @@ class PaymentController extends Controller
     {
         $pointer = \Illuminate\Support\Facades\Cache::get($external);
         if (! is_array($pointer) || empty($pointer['token'])) {
+            $this->applyClientMomoWithoutCache($request, $reference, $external);
+
             return;
         }
         $token = (string) $pointer['token'];
@@ -1634,6 +1636,30 @@ class PaymentController extends Controller
         }
         $pending['reference'] = $reference;
         \Illuminate\Support\Facades\Cache::put('client-momo:'.$token, $pending, now()->addMinutes(30));
+    }
+
+    protected function applyClientMomoWithoutCache(Request $request, $reference, $external)
+    {
+        $body = $request->all();
+        if (strtoupper(trim((string) (isset($body['status']) ? $body['status'] : ''))) !== 'SUCCESSFUL') {
+            return;
+        }
+        if (empty($body['external_reference'])) {
+            $body['external_reference'] = $external;
+        }
+        if (empty($body['currency'])) {
+            $body['currency'] = 'XAF';
+        }
+        $amount = isset($body['amount']) && is_numeric($body['amount']) ? (float) $body['amount'] : 0;
+        if ($amount < 1) {
+            return;
+        }
+        $collect = app(\App\Services\CampayCollectService::class);
+        $pattern = '/^'.preg_quote((string) $external, '/').'$/';
+        if (! $collect->collectionDebited($body, $amount, null, $pattern)) {
+            return;
+        }
+        app(\App\Services\Restaurant\ReceivedCollects::class)->applyConfirmed($external, $reference, $amount, $amount);
     }
 
     protected function receiptLink(array $saleIds)

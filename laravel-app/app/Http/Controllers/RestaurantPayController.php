@@ -121,9 +121,13 @@ class RestaurantPayController extends Controller
         $key = 'invoice-momo:'.$sale->id.':'.$token;
         $pending = \Illuminate\Support\Facades\Cache::get($key);
         if (! is_array($pending)) {
+            if ($this->groupDue($this->groupSales($sale)) <= 0.009) {
+                return response()->json(['status' => 'paid']);
+            }
+
             return response()->json(['status' => 'failed', 'message' => 'This payment request has expired. Nothing was marked paid.']);
         }
-        if (RestaurantPayments::hasReference($sale->id, $pending['reference'])) {
+        if ($this->groupDue($this->groupSales($sale)) <= 0.009 || $this->groupHasReference($sale, $pending['reference'])) {
             return response()->json(['status' => 'paid']);
         }
         $campay = app(\App\Services\CampayCollectService::class);
@@ -233,7 +237,7 @@ class RestaurantPayController extends Controller
                     $reference,
                     'Momo/Orange'
                 );
-                $result = RestaurantPayments::hasReference($sale->id, $reference) ? 'recorded' : 'failed';
+                $result = $this->groupHasReference($sale, $reference) ? 'recorded' : 'failed';
                 if ($result === 'recorded' && is_array($pending) && ! empty($pending['table_note'])) {
                     app(SaleController::class)->stampTablePayment(
                         $sale->id,
@@ -392,6 +396,25 @@ class RestaurantPayController extends Controller
         $customer = $locked->customer ?: \App\Customer::find($locked->customer_id);
         \App\Support\PaymentNotice::send($customer, $locked, $method, $amount);
         });
+    }
+
+    protected function groupHasReference(Sale $sale, $reference)
+    {
+        $ids = [(int) $sale->id];
+        $sale->load('customer');
+        if ($sale->customer) {
+            $customerIds = \App\Support\CustomerDuplicates::idsForBill($sale->customer);
+            foreach (Sale::whereIn('customer_id', $customerIds)->pluck('id') as $id) {
+                $ids[] = (int) $id;
+            }
+        }
+        foreach (array_values(array_unique($ids)) as $id) {
+            if (RestaurantPayments::hasReference($id, $reference)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     protected function groupSales(Sale $sale)

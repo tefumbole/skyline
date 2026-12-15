@@ -374,6 +374,15 @@ class Controller extends BaseController
     public function wasenderAttachment($path, $lims_customer_data, $wa_path, $fileName)
     {
         $phone = $lims_customer_data->phone_number ?? $lims_customer_data->phone ?? '';
+        if (\App\Services\Mai\MaiApiSend::tokens() !== []) {
+            $sent = app(\App\Services\BeyondWasenderService::class)->sendDocument($phone, $path, $fileName, $fileName);
+            if (empty($sent['success'])) {
+                throw new \Exception(isset($sent['error']) ? (string) $sent['error'] : 'The file could not be sent on WhatsApp.');
+            }
+            self::$lastWhatsAppSendType = 'document';
+
+            return $sent;
+        }
         $twilio = app(\App\Support\TwilioMediaSender::class)->trySend($phone, $path, $fileName, $fileName);
         if (! empty($twilio['success'])) {
             self::$lastWhatsAppSendType = 'document';
@@ -821,6 +830,15 @@ class Controller extends BaseController
                 . \App\Support\WhatsAppMessage::greeting($customerName)
                 . 'Please find your *' . $filename . '* attached.'
                 . \App\Support\WhatsAppMessage::footer());
+        if (\App\Services\Mai\MaiApiSend::tokens() !== []) {
+            $phone = $lims_customer_data->phone_number ?? $lims_customer_data->phone ?? '';
+            $sent = app(\App\Services\BeyondWasenderService::class)->sendDocument($phone, $path, $filename, $caption);
+            if (empty($sent['success'])) {
+                throw new \Exception(isset($sent['error']) ? (string) $sent['error'] : 'The invoice could not be sent on WhatsApp.');
+            }
+
+            return $sent;
+        }
         $twilio = app(\App\Support\TwilioMediaSender::class)->trySend(
             $lims_customer_data->phone_number ?? $lims_customer_data->phone ?? '',
             $path,

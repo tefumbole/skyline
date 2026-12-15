@@ -3,7 +3,6 @@
 namespace App\Services\Messaging;
 
 use App\Biller;
-use App\Jobs\SendOperationalNotification;
 use App\NotificationOutboxEntry;
 use App\Product;
 use App\Product_Sale;
@@ -113,12 +112,19 @@ class OperationalNotices
 
     protected function dispatch(NotificationOutboxEntry $row)
     {
-        if (! Schema::hasTable('jobs')) {
-            return;
-        }
         try {
-            SendOperationalNotification::dispatch($row->id);
+            $row->attempts = (int) $row->attempts + 1;
+            $row->status = 'processing';
+            $row->save();
+            $this->deliver($row);
+            $row->status = 'sent';
+            $row->sent_at = now();
+            $row->last_error = null;
+            $row->save();
         } catch (\Throwable $e) {
+            $row->status = 'pending';
+            $row->last_error = substr($e->getMessage(), 0, 500);
+            $row->save();
             Log::warning('Operational notice stayed in the outbox: '.$e->getMessage());
         }
     }

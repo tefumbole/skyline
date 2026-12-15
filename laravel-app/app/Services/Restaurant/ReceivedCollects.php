@@ -37,7 +37,7 @@ class ReceivedCollects
             }
             $external = trim((string) (isset($item['external_reference']) ? $item['external_reference'] : ''));
             $body = null;
-            if ($external === '' && $lookups < 8) {
+            if ($external === '' && $lookups < 40) {
                 $lookups++;
                 try {
                     $body = $campay->transaction($uuid);

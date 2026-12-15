@@ -46,6 +46,9 @@ class OperationalNotices
 
     public function deliver(NotificationOutboxEntry $row)
     {
+        if (strpos((string) $row->dedupe_key, 'momo-admin-') === 0) {
+            return;
+        }
         $payload = is_array($row->payload) ? $row->payload : [];
         if ($row->channel === 'whatsapp_text') {
             $phone = isset($payload['phone']) ? (string) $payload['phone'] : '';

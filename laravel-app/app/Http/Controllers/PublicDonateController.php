@@ -9,7 +9,6 @@ use App\Services\ClientNoticeService;
 use App\Services\StripeCheckoutService;
 use App\Services\MobileMoneyHolderService;
 use App\Support\CountryDialCodes;
-use App\Support\TwilioAdminCopy;
 use App\Support\WhatsAppMessage;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -536,19 +535,6 @@ class PublicDonateController extends Controller
         $donor .= "\n".WhatsAppMessage::bullet('Date', date('d M Y'));
         $donor .= WhatsAppMessage::footer();
         app(ClientNoticeService::class)->send($donation->phone, $donor);
-        $copy = WhatsAppMessage::statusBlock('✅', 'Payment Received');
-        $copy .= 'Dear *'.$this->adminName().'*,'."\n\n";
-        $copy .= 'A payment of *'.$amount.'* XAF has been received from *'.$donation->person_name."*.\n";
-        $copy .= "\n".WhatsAppMessage::bullet('From', $donation->person_name);
-        $copy .= "\n".WhatsAppMessage::bullet('Phone', $donation->phone);
-        $copy .= "\n".WhatsAppMessage::bullet('Paid with', $method);
-        $copy .= "\n".WhatsAppMessage::bullet('Amount', $amount.' XAF');
-        if ($note !== '') {
-            $copy .= "\n".WhatsAppMessage::bullet('Note', $note);
-        }
-        $copy .= "\n".WhatsAppMessage::bullet('Date', date('d M Y'));
-        $copy .= WhatsAppMessage::footer();
-        app(ClientNoticeService::class)->send(TwilioAdminCopy::PHONE, $copy);
     }
 
     protected function methodLabel($method)
@@ -561,19 +547,6 @@ class PublicDonateController extends Controller
         }
 
         return 'Momo/OM';
-    }
-
-    protected function adminName()
-    {
-        $tail = substr(preg_replace('/\D/', '', TwilioAdminCopy::PHONE), -9);
-        $user = \App\User::query()->where('is_active', 1)
-            ->where(function ($query) use ($tail) {
-                $query->where('phone', 'like', '%'.$tail)->orWhere('additional_phone', 'like', '%'.$tail);
-            })
-            ->first(['name']);
-        $name = $user ? trim((string) $user->name) : '';
-
-        return $name !== '' ? $name : 'Admin';
     }
 
     protected function fullPhone($code, $number)

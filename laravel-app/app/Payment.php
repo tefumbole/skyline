@@ -27,12 +27,6 @@ class Payment extends Model
     protected static function boot()
     {
         parent::boot();
-        static::created(function ($payment) {
-            try {
-                \App\Support\MomoAdminNotice::send($payment);
-            } catch (\Throwable $e) {
-            }
-        });
         static::saved(function ($payment) {
             if (! $payment->sale_id) {
                 return;

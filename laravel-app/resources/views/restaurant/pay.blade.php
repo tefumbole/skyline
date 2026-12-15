@@ -38,6 +38,19 @@
         <div class="pay-ref">@if(!empty($bills) && (int) $bills > 1){{ (int) $bills }} bills for {{ optional($sale->customer)->name }}@else{{ $sale->reference_no }}@endif</div>
     </div>
     <div class="pay-body">
+        @if(!empty($openBills) && count($openBills) > 1)
+            <div class="pay-due" style="margin-bottom:12px">
+                @foreach($openBills as $openBill)
+                    @php $openDue = max(0, (float) $openBill->grand_total - (float) $openBill->paid_amount); @endphp
+                    @if($openDue > 0.009)
+                        <div style="display:flex;justify-content:space-between;gap:12px;padding:4px 0;font-size:14px">
+                            <span>{{ $openBill->reference_no }}</span>
+                            <strong>{{ number_format($openDue, 0) }} XAF</strong>
+                        </div>
+                    @endif
+                @endforeach
+            </div>
+        @endif
         <div class="pay-due">
             @if(!empty($paid))
                 <div class="pay-kicker" style="color:#176b3a">Paid</div>

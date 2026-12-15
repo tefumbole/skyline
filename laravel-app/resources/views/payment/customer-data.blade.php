@@ -80,7 +80,7 @@
                 @foreach($bills as $key=>$bill)
                     <tr data-id="{{ $bill['sale_ids'][0] }}" data-sale-ids="{{ implode(',', $bill['sale_ids']) }}">
                         <td>{{$key}}</td>
-                        <td class="pay-client">{{ $bill['name'] }}</td>
+                        <td class="pay-client">{{ $bill['name'] }}@if($bill['orders'] > 1)<div class="text-muted" style="font-size:12px">{{ $bill['orders'] }} bills together</div>@endif</td>
                         <td class="pay-shift">{{ $bill['tables'] }}</td>
                         <td class="pay-shift">{{ $bill['phone'] }}</td>
                         <td class="pay-shift">{{ number_format($bill['total'], 0) }}</td>

@@ -344,7 +344,7 @@ class PaymentController extends Controller
                 $loose[] = $this->makeBill(collect([$sale]));
                 continue;
             }
-            $key = \App\Support\CustomerDuplicates::nameKey($customer->name);
+            $key = \App\Support\CustomerDuplicates::billKey($customer);
             if ($key === '') {
                 $loose[] = $this->makeBill(collect([$sale]));
                 continue;
@@ -1722,10 +1722,30 @@ class PaymentController extends Controller
         if (count($ids) < 1) {
             return redirect()->route('payment.index')->with('not_permitted', 'Select the payments to request.');
         }
+        $sales = Sale::with('customer')->whereIn('id', $ids)->get();
+        $groups = [];
+        $loose = [];
+        foreach ($sales as $sale) {
+            $key = $sale->customer ? \App\Support\CustomerDuplicates::billKey($sale->customer) : '';
+            if ($key === '') {
+                $loose[] = $sale;
+                continue;
+            }
+            if (! isset($groups[$key])) {
+                $groups[$key] = [];
+            }
+            $groups[$key][] = $sale;
+        }
         $sent = 0;
         $skipped = 0;
-        foreach ($ids as $id) {
-            $sale = Sale::with('customer')->find($id);
+        foreach ($groups as $rows) {
+            if ($this->sendGroupedPaymentLink(collect($rows), null) === null) {
+                $sent++;
+            } else {
+                $skipped++;
+            }
+        }
+        foreach ($loose as $sale) {
             if ($this->sendSalePaymentLink($sale, null) === null) {
                 $sent++;
             } else {
@@ -1844,11 +1864,33 @@ class PaymentController extends Controller
         if (! $lines) {
             return 'Enter a whole amount from 100 XAF up to the '.$sum.' XAF still due.';
         }
-        $message = \App\Support\WhatsAppMessage::statusBlock('💳', 'Payment Request');
-        $message .= 'Please pay *'.number_format($amount - $left, 0, '.', ' ')." XAF*.\n";
-        foreach ($lines as $line) {
-            $message .= "\n".number_format($line['amount'], 0, '.', ' ').' XAF: '.\App\Support\SalePayQr::payUrl($line['sale']);
+        $anchor = $lines[0]['sale'];
+        $open = \App\Support\CustomerDuplicates::openSales($customer);
+        if ($open->count() > 0) {
+            $anchor = $open->first();
+            $lines = [];
+            $sum = 0;
+            foreach ($open as $sale) {
+                $due = (int) round(max(0, (float) $sale->grand_total - (float) $sale->paid_amount));
+                if ($due < 1) {
+                    continue;
+                }
+                $lines[] = ['sale' => $sale, 'amount' => $due];
+                $sum += $due;
+            }
+            if ($sum < 100) {
+                return 'There is no whole amount of at least 100 XAF left to request.';
+            }
+            if ($amount === null || $amount > $sum) {
+                $amount = $sum;
+            }
         }
+        $message = \App\Support\WhatsAppMessage::statusBlock('💳', 'Payment Request');
+        $message .= 'Please pay *'.number_format($amount, 0, '.', ' ')." XAF* for these bills:\n";
+        foreach ($lines as $line) {
+            $message .= "\n".$line['sale']->reference_no.': '.number_format($line['amount'], 0, '.', ' ').' XAF';
+        }
+        $message .= "\n\nTap this link to pay:\n".\App\Support\SalePayQr::payUrl($anchor);
         $message .= \App\Support\WhatsAppMessage::footer();
         $sent = app(ClientNoticeService::class)->send($customer->phone_number, $message);
         if ($sent === 'none') {

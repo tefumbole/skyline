@@ -28,6 +28,7 @@ class RestaurantPayController extends Controller
             'empty' => $empty,
             'paid' => ! $empty && $due <= 0.009,
             'bills' => count($group),
+            'openBills' => $group,
             'visa' => app(\App\Services\StripeCheckoutService::class)->secret() !== '',
         ]);
     }
@@ -91,6 +92,7 @@ class RestaurantPayController extends Controller
             'waiting' => true,
             'amount' => $amount,
             'bills' => count($group),
+            'openBills' => $group,
             'visa' => false,
             'statusUrl' => route('restaurant.pay.status', [$sale->id, $token]),
         ]);
@@ -400,13 +402,7 @@ class RestaurantPayController extends Controller
         if ($name === '' || strcasecmp($name, 'Walk-in') === 0 || strcasecmp($name, 'WALKIN') === 0) {
             return collect([$sale]);
         }
-        $key = \App\Support\CustomerDuplicates::nameKey($name);
-        $ids = [];
-        foreach (\App\Customer::query()->get(['id', 'name']) as $row) {
-            if (\App\Support\CustomerDuplicates::nameKey($row->name) === $key) {
-                $ids[] = (int) $row->id;
-            }
-        }
+        $ids = \App\Support\CustomerDuplicates::idsForBill($customer);
         if (! in_array((int) $sale->customer_id, $ids, true)) {
             $ids[] = (int) $sale->customer_id;
         }

@@ -8,6 +8,71 @@ use Illuminate\Support\Facades\Schema;
 
 class CustomerDuplicates
 {
+    public static function billKey($customer)
+    {
+        if (! $customer) {
+            return '';
+        }
+        $name = trim((string) $customer->name);
+        if ($name === '' || strcasecmp($name, 'Walk-in') === 0 || strcasecmp($name, 'WALKIN') === 0) {
+            return '';
+        }
+        $digits = preg_replace('/\D/', '', (string) $customer->phone_number);
+        if (strlen($digits) >= 9) {
+            return 'p:'.substr($digits, -9);
+        }
+        $key = self::nameKey($name);
+
+        return $key === '' ? '' : 'n:'.$key;
+    }
+
+    public static function idsForBill($customer)
+    {
+        if (! $customer) {
+            return [];
+        }
+        $key = self::billKey($customer);
+        if ($key === '') {
+            return [(int) $customer->id];
+        }
+        if (strpos($key, 'p:') === 0) {
+            $tail = substr($key, 2);
+            $ids = [];
+            foreach (Customer::query()->where('phone_number', 'like', '%'.$tail)->get(['id', 'phone_number']) as $row) {
+                $digits = preg_replace('/\D/', '', (string) $row->phone_number);
+                if (strlen($digits) >= 9 && substr($digits, -9) === $tail) {
+                    $ids[] = (int) $row->id;
+                }
+            }
+
+            return $ids ? array_values(array_unique($ids)) : [(int) $customer->id];
+        }
+        $wanted = substr($key, 2);
+        $ids = [];
+        foreach (Customer::query()->get(['id', 'name']) as $row) {
+            if (self::nameKey($row->name) === $wanted) {
+                $ids[] = (int) $row->id;
+            }
+        }
+
+        return $ids ? array_values(array_unique($ids)) : [(int) $customer->id];
+    }
+
+    public static function openSales($customer)
+    {
+        $ids = self::idsForBill($customer);
+        if (! $ids) {
+            return collect();
+        }
+
+        return \App\Sale::with('customer')
+            ->whereIn('customer_id', $ids)
+            ->where('payment_status', '!=', 4)
+            ->whereRaw('COALESCE(grand_total, 0) - COALESCE(paid_amount, 0) > 0.009')
+            ->orderBy('id')
+            ->get();
+    }
+
     public static function nameKey($name)
     {
         $name = trim((string) $name);

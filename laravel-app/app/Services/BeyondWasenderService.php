@@ -96,66 +96,23 @@ class BeyondWasenderService
 
     protected function curlSendMessage(array $payload, $timeout)
     {
-        $base = rtrim(config('services.whatsapp.wasender_base_url', 'https://wasenderapi.com/api'), '/');
-        $ch = curl_init($base.'/send-message');
-        curl_setopt_array($ch, [
-            CURLOPT_POST => true,
-            CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_HTTPHEADER => [
-                'Authorization: Bearer '.config('services.whatsapp.wasender_api_key'),
-                'Accept: application/json',
-                'Content-Type: application/json',
-            ],
-            CURLOPT_POSTFIELDS => json_encode($payload),
-            CURLOPT_TIMEOUT => (int) $timeout,
-        ]);
-        $body = curl_exec($ch);
-        $err = curl_error($ch);
-        $http = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
-        curl_close($ch);
-        if ($err) {
-            return ['success' => false, 'error' => $err, 'http' => $http, 'decoded' => null, 'body' => null];
-        }
-        $decoded = json_decode($body, true);
-        $apiSuccess = is_array($decoded) ? ($decoded['success'] ?? null) : null;
-        $apiMessage = is_array($decoded)
-            ? (string) ($decoded['message'] ?? $decoded['error'] ?? '')
-            : '';
-        $looksFailed = $http >= 400
-            || $apiSuccess === false
-            || ($apiSuccess !== true && $apiMessage !== '' && preg_match(
-                '/not connected|rejected|does not exist|rate|protection|failed|invalid|unauthorized/i',
-                $apiMessage
-            ));
-        if ($looksFailed) {
-            return [
-                'success' => false,
-                'error' => $apiMessage !== '' ? $apiMessage : ('HTTP '.$http),
-                'http' => $http,
-                'decoded' => $decoded,
-                'body' => is_string($body) ? $body : null,
-            ];
-        }
+        $sent = \App\Services\Mai\MaiApiSend::send($payload);
 
         return [
-            'success' => true,
-            'http' => $http,
-            'decoded' => $decoded,
-            'error' => null,
-            'body' => is_string($body) ? $body : null,
+            'success' => ! empty($sent['success']),
+            'error' => isset($sent['error']) ? $sent['error'] : null,
+            'http' => isset($sent['http']) ? (int) $sent['http'] : 0,
+            'decoded' => [
+                'success' => ! empty($sent['success']),
+                'data' => ['msgId' => isset($sent['msg_id']) ? $sent['msg_id'] : null],
+            ],
+            'body' => null,
         ];
     }
 
     public function isConfigured()
     {
-        if (\App\Services\Mai\MaiApiSend::enabled()) {
-            return true;
-        }
-
-        $key = config('services.whatsapp.wasender_api_key');
-        $session = config('services.whatsapp.wasender_session_id');
-
-        return ! empty($key) && ! empty($session) && strpos($key, 'your_') !== 0;
+        return \App\Services\Mai\MaiApiSend::tokens() !== [];
     }
 
     public function formatPhone($phone)
@@ -219,70 +176,18 @@ class BeyondWasenderService
 
     public function sendTextRaw($phone, $message, $stampReference = true)
     {
-        if (\App\Services\Mai\MaiApiSend::enabled()) {
-            $to = $this->formatPhone($phone);
-            if (! $to) {
-                return ['success' => false, 'error' => 'Invalid WhatsApp number'];
-            }
-
-            return \App\Services\Mai\MaiApiSend::send(['to' => $to, 'text' => (string) $message]);
+        $to = $this->formatPhone($phone);
+        if (! $to) {
+            return ['success' => false, 'error' => 'Invalid WhatsApp number', 'provider' => 'whatsmai'];
         }
-
-        $blocked = $this->messagingBlocked();
-        if ($blocked) {
-            return $blocked;
+        if ($stampReference) {
+            $message = \App\Support\LetterReference::applyToMessage((string) $message, 'whatsapp');
         }
-        $owned = $this->customerOutboundBlock();
-        if ($owned) {
-            return $owned;
-        }
-        if (! $this->isConfigured()) {
-            if (app()->environment('local')) {
-                \Log::info('[beyond-whatsapp] Wasender not configured — message: '.$message);
+        $message = \App\Support\NoticeLocale::translateOutbound($phone, $message);
+        $sent = \App\Services\Mai\MaiApiSend::send(['to' => $to, 'text' => (string) $message]);
+        $sent['provider'] = 'whatsmai';
 
-                return ['success' => true, 'dev' => true];
-            }
-
-            \Log::warning('[beyond-whatsapp] Wasender not configured (missing WASENDER_API_KEY or WASENDER_SESSION_ID)');
-
-            return ['success' => false, 'error' => 'WhatsApp messaging is not configured.'];
-        }
-
-        try {
-            $to = $this->formatPhone($phone);
-            if (! $to) {
-                return ['success' => false, 'error' => 'Invalid WhatsApp number'];
-            }
-
-            if ($stampReference) {
-                $message = \App\Support\LetterReference::applyToMessage((string) $message, 'whatsapp');
-            }
-            $message = \App\Support\NoticeLocale::translateOutbound($phone, $message);
-            $posted = $this->postSendMessage(['to' => $to, 'text' => $message], 30);
-            $decoded = $posted['decoded'];
-            $http = (int) ($posted['http'] ?? 0);
-            if (empty($posted['success'])) {
-                \Log::warning('[beyond-whatsapp] send failed', [
-                    'error' => $posted['error'] ?? 'unknown',
-                    'to' => $to,
-                    'http' => $http,
-                    'body' => isset($posted['body']) ? substr((string) $posted['body'], 0, 500) : null,
-                ]);
-
-                return ['success' => false, 'error' => $posted['error'] ?? 'send failed'];
-            }
-
-            return [
-                'success' => true,
-                'http' => $http,
-                'msg_id' => is_array($decoded) ? ($decoded['data']['msgId'] ?? null) : null,
-                'status' => is_array($decoded) ? ($decoded['data']['status'] ?? null) : null,
-            ];
-        } catch (\Throwable $e) {
-            \Log::warning('[beyond-whatsapp] exception', ['error' => $e->getMessage()]);
-
-            return ['success' => false, 'error' => $e->getMessage()];
-        }
+        return $sent;
     }
 
     public function maskPhone($phone)
@@ -397,103 +302,36 @@ class BeyondWasenderService
      */
     public function sendImage($phone, $localPath, $caption = null)
     {
-        $blocked = $this->messagingBlocked();
-        if ($blocked) {
-            return $blocked;
-        }
-        if (! $this->isConfigured()) {
-            if (app()->environment('local')) {
-                \Log::info('[beyond-whatsapp] Wasender not configured — skip image', [
-                    'path' => $localPath,
-                ]);
-
-                return ['success' => true, 'dev' => true];
-            }
-
-            return ['success' => false, 'error' => 'WhatsApp messaging is not configured.'];
-        }
-
         if (! is_file($localPath)) {
-            return ['success' => false, 'error' => 'Image file not found.'];
+            return ['success' => false, 'error' => 'Image file not found.', 'provider' => 'whatsmai'];
         }
-
-        $twilio = app(\App\Support\TwilioMediaSender::class)->trySend($phone, $localPath, basename($localPath), $caption);
-        if (! empty($twilio['success'])) {
-            return $twilio;
+        $to = $this->formatPhone($phone);
+        if (! $to) {
+            return ['success' => false, 'error' => 'Invalid WhatsApp number', 'provider' => 'whatsmai'];
         }
-
-        try {
-            $to = $this->formatPhone($phone);
-            if (! $to) {
-                return ['success' => false, 'error' => 'Invalid WhatsApp number'];
-            }
-
-            $publicUrl = $this->uploadLocalFile($localPath);
-            if (empty($publicUrl)) {
-                return ['success' => false, 'error' => 'Wasender upload did not return a public URL.'];
-            }
-
-            $payload = [
-                'to' => $to,
-                'imageUrl' => $publicUrl,
-            ];
-            if ($caption !== null && trim((string) $caption) !== '') {
-                $payload['text'] = \App\Support\LetterReference::applyToMessage(
-                    (string) $caption,
-                    'whatsapp'
-                );
-            }
-            $posted = $this->postSendMessage($payload, 60);
-            if (empty($posted['success'])) {
-                return ['success' => false, 'error' => $posted['error'] ?? 'send failed'];
-            }
-            $decoded = $posted['decoded'];
-
-            return [
-                'success' => true,
-                'http' => (int) ($posted['http'] ?? 0),
-                'publicUrl' => $publicUrl,
-                'msg_id' => is_array($decoded) ? ($decoded['data']['msgId'] ?? null) : null,
-            ];
-        } catch (\Throwable $e) {
-            \Log::warning('[beyond-whatsapp] image send exception', ['error' => $e->getMessage()]);
-
-            return ['success' => false, 'error' => $e->getMessage()];
+        $url = \App\Services\Mai\MaiApiSend::publish($localPath, basename($localPath));
+        if ($url === '') {
+            return ['success' => false, 'error' => 'The file could not be read.', 'provider' => 'whatsmai'];
         }
+        $payload = ['to' => $to, 'imageUrl' => $url];
+        if ($caption !== null && trim((string) $caption) !== '') {
+            $payload['text'] = (string) $caption;
+        }
+        $sent = \App\Services\Mai\MaiApiSend::send($payload);
+        $sent['provider'] = 'whatsmai';
+        $sent['publicUrl'] = $url;
+
+        return $sent;
     }
 
     protected function uploadLocalFile($path)
     {
-        $mime = self::mimeTypeForPath($path);
-
-        $base = rtrim(config('services.whatsapp.wasender_base_url', 'https://wasenderapi.com/api'), '/');
-        $url = $base.'/upload';
-        $ch = curl_init($url);
-        curl_setopt_array($ch, [
-            CURLOPT_POST => true,
-            CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_HTTPHEADER => [
-                'Authorization: Bearer '.config('services.whatsapp.wasender_api_key'),
-                'Accept: application/json',
-                'Content-Type: '.$mime,
-            ],
-            CURLOPT_POSTFIELDS => file_get_contents($path),
-            CURLOPT_TIMEOUT => 90,
-        ]);
-        $body = curl_exec($ch);
-        $err = curl_error($ch);
-        curl_close($ch);
-
-        if ($err) {
-            throw new \Exception($err);
+        $url = \App\Services\Mai\MaiApiSend::publish($path, basename((string) $path));
+        if ($url === '') {
+            throw new \Exception('The file could not be read.');
         }
 
-        $decoded = json_decode($body, true);
-        if (! empty($decoded['publicUrl'])) {
-            return $decoded['publicUrl'];
-        }
-
-        throw new \Exception($decoded['message'] ?? $decoded['error'] ?? 'Wasender upload failed.');
+        return $url;
     }
 
     /**

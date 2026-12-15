@@ -127,7 +127,7 @@
                             </div>
                         @endforeach
                     </div>
-                    <p class="text-xs text-white/55 mt-2 m-0">Each day has a minimum deposit of 25,000 XAF. {{ count($planLines) }} {{ count($planLines) === 1 ? 'day is' : 'days is' }} {{ number_format(25000 * count($planLines)) }} XAF.</p>
+                    <p class="text-xs text-white/55 mt-2 m-0">25,000 XAF a day is part of the payment for what will be consumed. It is not a fee. {{ count($planLines) }} {{ count($planLines) === 1 ? 'day is' : 'days is' }} {{ number_format(25000 * count($planLines)) }} XAF.</p>
                 </div>
                 <form method="get" action="{{ route('coth.drinks') }}" class="space-y-4">
                     <input type="hidden" name="date" value="{{ $drinkDate }}">
@@ -223,7 +223,7 @@
                                 </div>
                             @endforeach
                         </div>
-                        <p class="text-xs text-white/55 mt-2 m-0" id="coth-stay-line">Each day has a minimum deposit of 25,000 XAF. {{ count($planLines) }} {{ count($planLines) === 1 ? 'day is' : 'days is' }} {{ number_format(25000 * count($planLines)) }} XAF.</p>
+                        <p class="text-xs text-white/55 mt-2 m-0" id="coth-stay-line">25,000 XAF a day is part of the payment for what will be consumed. It is not a fee. {{ count($planLines) }} {{ count($planLines) === 1 ? 'day is' : 'days is' }} {{ number_format(25000 * count($planLines)) }} XAF.</p>
                     </div>
                 @elseif (empty($planMode))
                 <div>
@@ -235,7 +235,7 @@
                             </button>
                         @endforeach
                     </div>
-                    <p class="text-xs text-white/55 mt-2 m-0" id="coth-stay-line">Each day has a minimum deposit of 25,000 XAF.</p>
+                    <p class="text-xs text-white/55 mt-2 m-0" id="coth-stay-line">25,000 XAF a day is part of the payment for what will be consumed. It is not a fee.</p>
                 </div>
                 @endif
 
@@ -344,13 +344,13 @@
 
                     <div>
                         <h3 class="font-semibold text-base m-0">Choose payment amount</h3>
-                        <p class="text-xs text-white/60 m-0 mb-3" id="coth-pay-note">The minimum deposit is 25,000 XAF per day.</p>
+                        <p class="text-xs text-white/60 m-0 mb-3" id="coth-pay-note">25,000 XAF a day is part of the payment for what will be consumed. It is not a fee.</p>
                         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                             <label class="coth-pay-opt rounded-2xl px-4 py-3 cursor-pointer block" data-pay>
                                 <input type="radio" name="pay_choice" value="deposit" @if(old('pay_choice', 'deposit')==='deposit') checked @endif class="mr-2 align-middle">
                                 <span class="text-[11px] uppercase tracking-[0.18em] text-white/55">Pay deposit</span>
                                 <span class="block font-semibold mt-1" data-sum-deposit>{{ number_format((int) $quote['deposit_due']) }} FCFA</span>
-                                <span class="text-xs text-white/55" id="coth-deposit-note">25,000 XAF per day</span>
+                                <span class="text-xs text-white/55" id="coth-deposit-note">25,000 XAF a day, part of what will be consumed</span>
                             </label>
                             <label class="coth-pay-opt rounded-2xl px-4 py-3 cursor-pointer block" data-pay>
                                 <input type="radio" name="pay_choice" value="custom" id="coth-pay-custom" @if(old('pay_choice')==='custom') checked @endif class="mr-2 align-middle">
@@ -776,7 +776,7 @@
         var dayCount = planLines.length ? planLines.length : nights;
         if (dayCount < 1) dayCount = 1;
         if (stayLine && stay) {
-            var line = 'Each day has a minimum deposit of 25,000 XAF.';
+            var line = '25,000 XAF a day is part of the payment for what will be consumed. It is not a fee.';
             if (dayCount > 1) line += ' ' + dayCount + ' days is ' + fmt(25000 * dayCount) + ' XAF.';
             if (stay.closed && stay.closed.length) {
                 line += ' ' + stay.closed.join(' and ') + (stay.closed.length > 1 ? ' are' : ' is') + ' closed and not charged.';
@@ -802,10 +802,9 @@
 
         var depositNote = document.getElementById('coth-deposit-note');
         var payNote = document.getElementById('coth-pay-note');
-        if (depositNote) depositNote.textContent = '25,000 XAF per day' + (dayCount > 1 ? ' · ' + fmt(deposit) + ' XAF for ' + dayCount + ' days' : '');
-        if (payNote) payNote.textContent = dayCount > 1
-            ? ('Minimum deposit is ' + fmt(deposit) + ' XAF for ' + dayCount + ' days.')
-            : 'The minimum deposit is 25,000 XAF per day.';
+        if (depositNote) depositNote.textContent = '25,000 XAF a day, part of what will be consumed' + (dayCount > 1 ? ' · ' + fmt(deposit) + ' XAF for ' + dayCount + ' days' : '');
+        if (payNote) payNote.textContent = '25,000 XAF a day is part of the payment for what will be consumed. It is not a fee.'
+            + (dayCount > 1 ? ' ' + dayCount + ' days is ' + fmt(deposit) + ' XAF.' : '');
         var depEl = document.querySelector('[data-sum-deposit]');
         var totEl = document.querySelector('[data-sum-total]');
         var balEl = document.querySelector('[data-sum-balance]');
@@ -823,7 +822,7 @@
             if (minNote) minNote.textContent = 'More than ' + fmt(deposit) + ' FCFA. The rest stays due.';
         }
         var due = deposit;
-        var dueLabel = 'Due today (minimum deposit)';
+        var dueLabel = 'Due today (part of what will be consumed)';
         if (customRadio && customRadio.checked) {
             var typed = parseInt(customInput && customInput.value ? customInput.value : '0', 10);
             if (isNaN(typed)) typed = increaseFloor;

@@ -567,8 +567,36 @@ class WhatsAppHubController extends Controller
             'connected' => $state['status'] === 'CONNECTED',
             'phone' => $state['phone'],
             'qr' => $state['status'] === 'AWAITING_QR' ? $state['qr'] : null,
+            'pairing_code' => isset($state['pairing_code']) ? $state['pairing_code'] : '',
+            'error' => isset($state['error']) ? $state['error'] : '',
             'label' => $link->label($state['status']),
         ])->header('Cache-Control', 'no-store, private');
+    }
+
+    public function pairLink(Request $request)
+    {
+        if ($deny = $this->denyUnless(['whatsapp.view', 'whatsapp.manage', 'whatsapp_module', 'whatsapp.owner'])) {
+            return $deny;
+        }
+        try {
+            $payload = app(\App\Services\Cloud\CloudLocalWhatsAppLink::class)->pair($request->input('phone'));
+        } catch (\Exception $e) {
+            if ($request->expectsJson() || $request->ajax()) {
+                return response()->json(['error' => $e->getMessage()], 422);
+            }
+
+            return back()->with('not_permitted', $e->getMessage());
+        }
+        $code = isset($payload['pairing_code']) ? (string) $payload['pairing_code'] : '';
+        if ($request->expectsJson() || $request->ajax()) {
+            return response()->json([
+                'pairing_code' => $code,
+                'status' => isset($payload['status']) ? $payload['status'] : 'AWAITING_QR',
+                'label' => 'Enter this code on the phone',
+            ])->header('Cache-Control', 'no-store, private');
+        }
+
+        return back()->with('message', 'Enter the link code on the phone. Open Linked devices, tap Link a device, then Link with phone number.');
     }
 
     public function startLink()

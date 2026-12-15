@@ -36,7 +36,7 @@ return [
     ],
 
     'whatsapp' => [
-        'provider' => env('WHATSAPP_PROVIDER', 'wasender'),
+        'provider' => env('WHATSAPP_PROVIDER', 'mai'),
         'mai_access_token' => env('MAI_ACCESS_TOKEN', ''),
         'mai_access_token_fallback' => env('MAI_ACCESS_TOKEN_FALLBACK', ''),
         'mai_webhook_secret' => env('MAI_WEBHOOK_SECRET', ''),

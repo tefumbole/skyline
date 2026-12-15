@@ -410,7 +410,7 @@
                     </label>
                     <button class="coth-next" type="submit" id="coth-next" data-next-day="{{ $nextDay }}" disabled>{{ $anotherDay ? ($nextDay !== '' ? 'Next: '.\Carbon\Carbon::parse($nextDay)->format('j F') : 'Next day') : 'Choose drinks' }}</button>
                 </div>
-                <p class="coth-seat-note">Each day has a minimum deposit of 25,000 XAF.@if ($planCount > 1) {{ $planCount }} days is {{ number_format(25000 * $planCount) }} XAF.@endif</p>
+                <p class="coth-seat-note">25,000 XAF a day is part of the payment for what will be consumed. It is not a fee.@if ($planCount > 1) {{ $planCount }} days is {{ number_format(25000 * $planCount) }} XAF.@endif</p>
             </form>
         @endif
 

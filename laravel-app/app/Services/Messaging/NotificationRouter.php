@@ -51,25 +51,8 @@ class NotificationRouter
             return ['success' => true, 'skipped' => true, 'provider' => 'none'];
         }
 
-        if ($this->whatsappProvider() === 'TWILIO') {
-            $body = LetterReference::applyToMessage($body, 'whatsapp');
-            $extracted = LetterReference::extractFromText($body);
-            if ($extracted && (empty($statusVars['reference']) || ! LetterReference::extractFromText((string) $statusVars['reference']))) {
-                $statusVars['reference'] = $extracted;
-            }
-            $result = $this->sendTwilioStatusTemplate($phone, $body, $statusVars);
-            if ($result !== null) {
-                return $result;
-            }
-        }
-
-        $body = LetterReference::applyToMessage($body, 'whatsapp');
-        $generic = app(\App\Support\TwilioEquivalence::class)->send($phone, $body, $statusVars);
-        if (! empty($generic['success'])) {
-            return $generic;
-        }
         $result = $this->wasender->sendTextRaw($phone, $body);
-        $result['provider'] = 'wasender';
+        $result['provider'] = 'whatsmai';
 
         return $result;
     }
@@ -81,13 +64,7 @@ class NotificationRouter
      */
     public function sendTwilioStatusUpdate($phone, $name, $recordType, $reference, $status)
     {
-        $sender = app(TwilioTemplateSender::class);
-        $generic = $sender->sendSharedStatus($phone, $name, \App\Support\WhatsAppMessage::companyName(), $recordType, $reference, $status, '-');
-        if (! empty($generic['success'])) {
-            return $generic;
-        }
-
-        return $sender->sendStatusUpdate($phone, $name, $recordType, $reference, $status);
+        return $this->sendWhatsAppText($phone, trim($name)."\n".$recordType." ".$reference."\n".$status);
     }
 
     /**
@@ -107,7 +84,7 @@ class NotificationRouter
      */
     public function sendSaleConfirmation($phone, $name, $company, $reference, $amount)
     {
-        return app(TwilioTemplateSender::class)->sendSaleConfirmation($phone, $name, $company, $reference, $amount);
+        return $this->sendWhatsAppText($phone, trim($name)."\n".trim((string) $company)."\nSale ".$reference."\n".$amount);
     }
 
     /**
@@ -116,7 +93,14 @@ class NotificationRouter
      */
     public function sendSaleReceipt($phone, array $fields)
     {
-        return app(TwilioTemplateSender::class)->sendSaleReceipt($phone, $fields);
+        $lines = [];
+        foreach (['name', 'company', 'order', 'date', 'items', 'total', 'payment', 'billing', 'delivery', 'served_by', 'reference'] as $key) {
+            if (! empty($fields[$key])) {
+                $lines[] = (string) $fields[$key];
+            }
+        }
+
+        return $this->sendWhatsAppText($phone, implode("\n", $lines));
     }
 
     public function saleReceiptIsApproved()
@@ -133,7 +117,7 @@ class NotificationRouter
      */
     public function sendReminder($phone, $name, $company, $subject, $reference, $when)
     {
-        return app(TwilioTemplateSender::class)->sendReminder($phone, $name, $company, $subject, $reference, $when);
+        return $this->sendWhatsAppText($phone, trim($name)."\n".trim((string) $company)."\n".$subject."\n".$when."\n".$reference);
     }
 
     /**
@@ -143,7 +127,7 @@ class NotificationRouter
      */
     public function sendServiceUpdate($phone, $name, $recordType, $reference, $status)
     {
-        return app(TwilioTemplateSender::class)->sendServiceUpdate($phone, $name, $recordType, $reference, $status);
+        return $this->sendWhatsAppText($phone, trim($name)."\n".$recordType." ".$reference."\n".$status);
     }
 
     /**
@@ -153,7 +137,7 @@ class NotificationRouter
      */
     public function sendAnnouncement($phone, $name, $kind, $message, $reference)
     {
-        return app(TwilioTemplateSender::class)->sendAnnouncement($phone, $name, $kind, $message, $reference);
+        return $this->sendWhatsAppText($phone, trim($name)."\n".$kind."\n".$message."\n".$reference);
     }
 
     /**
@@ -162,7 +146,14 @@ class NotificationRouter
      */
     public function sendSharedNotice($phone, array $fields)
     {
-        return app(TwilioTemplateSender::class)->sendSharedNotice($phone, $fields);
+        $lines = [];
+        foreach ($fields as $value) {
+            if (is_scalar($value) && trim((string) $value) !== '') {
+                $lines[] = (string) $value;
+            }
+        }
+
+        return $this->sendWhatsAppText($phone, implode("\n", $lines));
     }
 
     public function sharedNoticeIsApproved()
@@ -181,13 +172,8 @@ class NotificationRouter
             return ['success' => true, 'skipped' => true, 'provider' => 'none'];
         }
 
-        $body = LetterReference::applyToMessage((string) $body, 'whatsapp');
-        $generic = app(\App\Support\TwilioEquivalence::class)->send($phone, $body, []);
-        if (! empty($generic['success'])) {
-            return $generic;
-        }
-        $result = $this->wasender->sendTextRaw($phone, $body);
-        $result['provider'] = 'wasender';
+        $result = $this->wasender->sendTextRaw($phone, (string) $body, false);
+        $result['provider'] = 'whatsmai';
 
         return $result;
     }
@@ -236,59 +222,8 @@ class NotificationRouter
             }
         }
 
-        if ($this->whatsappProvider() === 'TWILIO') {
-            $otpTemplate = app(TwilioTemplateSender::class)->sendSharedOtp($phone, $otp, $expiresMinutes);
-            if (! empty($otpTemplate['success'])) {
-                if ($tail !== '') {
-                    \Illuminate\Support\Facades\Cache::put($hourKey, $sentThisHour + 1, now()->addMinutes(30));
-                }
-
-                return $otpTemplate;
-            }
-        }
-        $serial = LetterReference::extractFromText($message) ?: WhatsAppMessage::otpPurposeLabel($purpose);
-        $purposeLabel = WhatsAppMessage::otpPurposeLabel($purpose);
-        $minutes = max(1, (int) $expiresMinutes);
-
-        if ($this->whatsappProvider() === 'TWILIO') {
-            $sid = $this->resolveNoticeContentSid('otp');
-
-            if ($sid !== '') {
-                $vars = $this->statusVariablesFrom($message, [
-                    'title' => 'Authentication',
-                    'name' => 'Client',
-                    'message' => $otp."\n\nThis is your verification code.\nIt expires in ".$minutes." minutes. Do not share this code.",
-                    'reference' => $serial,
-                    'details' => 'Expires in '.$minutes.' minutes',
-                ]);
-
-                $result = $this->twilioWhatsApp->sendContentTemplate($phone, $sid, $vars);
-                $result['provider'] = 'twilio';
-
-                if (! empty($result['success']) || ! $this->twilioFallbackWasender()) {
-                    if (! empty($result['success']) && $tail !== '') {
-                        \Illuminate\Support\Facades\Cache::put($hourKey, $sentThisHour + 1, now()->addMinutes(30));
-                    }
-
-                    return $result;
-                }
-
-                \Log::warning('[messaging] Twilio OTP template failed — falling back to Wasender', [
-                    'error' => $result['error'] ?? null,
-                ]);
-            } elseif (! $this->twilioFallbackWasender()) {
-                return [
-                    'success' => false,
-                    'provider' => 'twilio',
-                    'error' => 'Twilio Content SID for OTP/status messages is not configured.',
-                ];
-            } else {
-                \Log::info('[messaging] TWILIO selected but no OTP/status Content SID — Wasender fallback for OTP');
-            }
-        }
-
         $result = $this->wasender->sendTextRaw($phone, $message, false);
-        $result['provider'] = 'wasender';
+        $result['provider'] = 'whatsmai';
         if (! empty($result['success']) && $tail !== '') {
             \Illuminate\Support\Facades\Cache::put($hourKey, ((int) \Illuminate\Support\Facades\Cache::get($hourKey, 0)) + 1, now()->addMinutes(30));
         } elseif ($tail !== '') {
@@ -314,7 +249,7 @@ class NotificationRouter
 
         $caption = LetterReference::applyToMessage((string) ($caption ?: $fileName ?: 'Document'), 'whatsapp');
         $result = $this->wasender->sendDocument($phone, $localPath, $fileName, $caption);
-        $result['provider'] = 'wasender';
+        $result['provider'] = 'whatsmai';
 
         return $result;
     }
@@ -339,21 +274,8 @@ class NotificationRouter
             $statusVars['reference'] = $extracted;
         }
 
-        if ($this->whatsappProvider() === 'TWILIO') {
-            $result = $this->sendTwilioStatusTemplate($phone, $body, array_merge([
-                'title' => 'Announcement',
-                'name' => 'Client',
-                'message' => $this->truncate((string) $body, 800),
-                'reference' => $extracted ?: 'Announcement',
-                'details' => '-',
-            ], $statusVars));
-            if ($result !== null) {
-                return $result;
-            }
-        }
-
-        $result = $this->wasender->sendTextRaw($phone, $body);
-        $result['provider'] = 'wasender';
+        $result = $this->wasender->sendTextRaw($phone, $body, false);
+        $result['provider'] = 'whatsmai';
 
         return $result;
     }
@@ -369,38 +291,15 @@ class NotificationRouter
             return ['success' => true, 'skipped' => true, 'provider' => 'none'];
         }
 
-        $provider = $this->whatsappProvider();
         $company = WhatsAppMessage::companyName();
-        $body = "Your application to {$programName} has been successfully received. "
+        $body = "Your application to {$programName} has been received. "
             ."You have been admitted to the {$departmentName} programme for the {$yearName} academic year. "
-            .'Your admission letter is attached to this message. Welcome to our institution!';
-
-        if ($provider === 'TWILIO') {
-            $sid = $this->resolveNoticeContentSid('admission');
-            $result = $this->twilioWhatsApp->sendContentTemplate($phone, $sid, [
-                '1' => 'Congratulations',
-                '2' => 'Client',
-                '3' => $this->truncate($body, 800),
-                '4' => $programName !== '' ? $programName : '-',
-                '5' => trim($departmentName.($yearName !== '' ? ' · '.$yearName : '')) ?: '-',
-            ], $mediaUrl);
-            $result['provider'] = 'twilio';
-
-            if (! empty($result['success']) || ! $this->twilioFallbackWasender()) {
-                return $result;
-            }
+            ."Welcome to {$company}.";
+        if ($mediaUrl && is_file($mediaUrl)) {
+            return $this->sendWhatsAppDocument($phone, $mediaUrl, basename($mediaUrl), $body);
         }
 
-        $wasenderBody = "Dear Client\n\nCongratulations!\n\n"
-            ."Your application to *{$programName}* has been successful received. "
-            ."You have been admitted to the *{$departmentName}* programme for the *{$yearName}* academic year.\n\n"
-            .'Your admission letter is attached to this message.'."\n\n"
-            ."Welcome to our institution!\n\n_{$company}_";
-
-        $result = $this->wasender->sendTextRaw($phone, $wasenderBody);
-        $result['provider'] = 'wasender';
-
-        return $result;
+        return $this->sendWhatsAppText($phone, $body);
     }
 
     /**

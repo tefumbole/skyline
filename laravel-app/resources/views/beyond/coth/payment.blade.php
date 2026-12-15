@@ -41,7 +41,7 @@
                     @if ($reservation->pay_choice === 'custom')
                         You chose to increase the deposit.
                     @else
-                        You chose the minimum deposit. The minimum is 25,000 FCFA per day.
+                        25,000 XAF a day is part of the payment for what will be consumed. It is not a fee.
                     @endif
                     Paying <span class="font-semibold text-brand-gold">{{ number_format((int) $reservation->amount_due) }} FCFA</span> confirms this booking for {{ $reservation->stayLabel() }}.
                 </p>

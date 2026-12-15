@@ -66,11 +66,8 @@ export function formatPhoneNumber(phone, countryCode = getDefaultCountry()) {
 
 export function isWasenderConfigured() {
 
-  if (String(process.env.WHATSAPP_PROVIDER || '').toLowerCase() === 'mai' && /^[a-f0-9]{64}$/.test(String(process.env.MAI_ACCESS_TOKEN || '').trim())) {
-    return true;
-  }
-  const key = getApiKey();
-  return Boolean(key && !key.startsWith('your_'));
+  const token = String(process.env.MAI_ACCESS_TOKEN || '').trim();
+  return token.length >= 20 && !token.startsWith('your_');
 }
 
 /** WhatsApp display name from the connected Wasender account. Empty when none is found. */
@@ -96,12 +93,13 @@ export async function getContactName(phone) {
 
 async function wasenderRequest(method, url, { json, body, contentType } = {}) {
 
-  if (String(process.env.WHATSAPP_PROVIDER || '').toLowerCase() === 'mai' && String(url).includes('/send-message')) {
+  if (String(url).includes('/send-message')) {
     const tokens = [process.env.MAI_ACCESS_TOKEN, process.env.MAI_ACCESS_TOKEN_FALLBACK]
       .map((value) => String(value || '').trim())
-      .filter((value, index, list) => /^[a-f0-9]{64}$/.test(value) && list.indexOf(value) === index);
+      .filter((value, index, list) => value.length >= 20 && !value.startsWith('your_') && list.indexOf(value) === index);
     const maiUrl = String(process.env.MAI_API_URL || 'https://whatsmai.com/api/send-message').trim();
     let last = { ok: false, status: 0, json: { success: false, error: 'Whats MAI is not linked for sending.' }, body: '' };
+    if (!tokens.length) return last;
     for (const token of tokens) {
       const response = await fetch(maiUrl, {
         method: 'POST',
@@ -114,7 +112,7 @@ async function wasenderRequest(method, url, { json, body, contentType } = {}) {
       last = { ok: response.ok, status: response.status, json: parsed, body: text };
       if (response.ok && parsed && parsed.success) return last;
     }
-    if (tokens.length) return last;
+    return last;
   }
   const headers = {
     Authorization: `Bearer ${getApiKey()}`,
@@ -282,6 +280,10 @@ async function verifyPublicDocumentUrl(url) {
 }
 
 async function resolveDocumentPublicUrl(buffer, fileName, mimeType) {
+  const localFirst = saveBufferToPublicUpload(buffer, fileName, mimeType);
+  if (localFirst.success && localFirst.public_url) {
+    return { ...localFirst, source: 'app_url' };
+  }
   const wasenderUpload = await uploadBufferToWasender(buffer, mimeType);
   if (wasenderUpload.success && wasenderUpload.public_url) {
     const reachable = await verifyPublicDocumentUrl(wasenderUpload.public_url);

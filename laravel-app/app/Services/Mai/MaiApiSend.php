@@ -6,9 +6,7 @@ class MaiApiSend
 {
     public static function enabled()
     {
-        $provider = strtolower(trim((string) self::config('provider', 'wasender')));
-
-        return $provider === 'mai' && self::tokens() !== [];
+        return true;
     }
 
     public static function tokens()
@@ -16,9 +14,13 @@ class MaiApiSend
         $tokens = [];
         foreach (['mai_access_token', 'mai_access_token_fallback'] as $key) {
             $token = trim((string) self::config($key, ''));
-            if (preg_match('/^[a-f0-9]{64}$/', $token) && ! in_array($token, $tokens, true)) {
-                $tokens[] = $token;
+            if ($token === '' || strpos($token, 'your_') === 0) {
+                continue;
             }
+            if (strlen($token) < 20 || in_array($token, $tokens, true)) {
+                continue;
+            }
+            $tokens[] = $token;
         }
 
         return $tokens;

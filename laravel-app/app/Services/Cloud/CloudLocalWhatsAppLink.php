@@ -193,7 +193,38 @@ class CloudLocalWhatsAppLink
             'status' => (string) $payload['status'],
             'phone' => isset($payload['phone']) ? (string) $payload['phone'] : '',
             'qr' => $withQr && isset($payload['qr']) ? $payload['qr'] : null,
+            'pairing_code' => isset($payload['pairing_code']) ? (string) $payload['pairing_code'] : '',
+            'error' => isset($payload['error']) ? (string) $payload['error'] : '',
         ];
+    }
+
+    public function pair($phone)
+    {
+        $tenant = $this->requireCustomer();
+        if (! app(CloudModuleAccessService::class)->canWriteCapability($tenant, 'messaging')) {
+            throw new \RuntimeException('Messaging is not active for this company.');
+        }
+        $digits = preg_replace('/\D/', '', (string) $phone);
+        if (strlen($digits) < 8 || strlen($digits) > 15) {
+            throw new \RuntimeException('Enter the WhatsApp number, including the country code.');
+        }
+        $key = 'cloud-wa-link-starts:'.$tenant->id;
+        $attempts = (int) Cache::get($key, 0);
+        if ($attempts >= 8) {
+            throw new \RuntimeException('Too many WhatsApp connection attempts. Please wait.');
+        }
+        Cache::put($key, $attempts + 1, now()->addHour());
+        $payload = $this->request('POST', '/sessions/'.$this->tenantId().'/pair', 20, ['phone' => $digits]);
+        if (! $payload || empty($payload['status'])) {
+            throw new \RuntimeException('The link code could not be created. Try again in a moment.');
+        }
+        $this->remember($payload);
+        if (empty($payload['pairing_code'])) {
+            $message = isset($payload['error']) && $payload['error'] ? (string) $payload['error'] : 'The link code could not be created.';
+            throw new \RuntimeException($message);
+        }
+
+        return $payload;
     }
 
     public function label($status)

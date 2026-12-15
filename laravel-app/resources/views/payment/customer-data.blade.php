@@ -798,8 +798,9 @@
         function openPaymentRequest(button) {
             var due = parseInt(button.getAttribute('data-due'), 10) || 0;
             var form = document.getElementById('request-payment-form');
-            form.action = @json(url('sales')) + '/' + button.getAttribute('data-id') + '/request-payment';
-            document.getElementById('request-payment-covers').value = button.getAttribute('data-ids') || '';
+            var covers = button.getAttribute('data-ids') || button.getAttribute('data-id') || '';
+            form.action = @json(url('sales')) + '/' + button.getAttribute('data-id') + '/request-payment?sale_ids=' + encodeURIComponent(covers);
+            document.getElementById('request-payment-covers').value = covers;
             document.getElementById('request-payment-who').textContent = button.getAttribute('data-name') || 'Client';
             document.getElementById('request-payment-ref').textContent = button.getAttribute('data-ref') || '';
             document.getElementById('request-payment-due').textContent = due.toLocaleString() + ' XAF';

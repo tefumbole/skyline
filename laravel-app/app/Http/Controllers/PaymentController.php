@@ -1779,9 +1779,20 @@ class PaymentController extends Controller
         if ($sales->count() < 1) {
             return back()->with('not_permitted', 'That bill is no longer open.');
         }
-        $asked = $request->filled('amount')
-            ? (int) round((float) str_replace([',', ' '], '', (string) $request->input('amount')))
-            : null;
+        $customer = null;
+        foreach ($sales as $sale) {
+            if ($sale->customer) {
+                $customer = $sale->customer;
+                break;
+            }
+        }
+        if ($customer) {
+            $open = \App\Support\CustomerDuplicates::openSales($customer);
+            if ($open->count() > 0) {
+                $sales = $open;
+            }
+        }
+        $asked = $this->wholeAmount($request->input('amount'));
         if ($sales->count() === 1) {
             $error = $this->sendSalePaymentLink($sales->first(), $asked);
         } else {
@@ -1801,23 +1812,61 @@ class PaymentController extends Controller
             return 'This client does not have a phone number.';
         }
         $due = (int) round(max(0, (float) $sale->grand_total - (float) $sale->paid_amount));
-        if ($amount === null) {
+        if ($amount === null || $amount > $due) {
             $amount = $due;
         }
         $amount = (int) $amount;
-        if ($due < 100 || $amount < 100 || $amount > $due) {
+        if ($due < 100 || $amount < 100) {
             return 'Enter a whole amount from 100 XAF up to the '.$due.' XAF still due.';
         }
         $message = \App\Support\WhatsAppMessage::statusBlock('💳', 'Payment Request');
         $message .= 'Please pay *'.number_format($amount, 0, '.', ' ')." XAF*.\n";
         $message .= "Tap this link to pay:\n".\App\Support\SalePayQr::payUrl($sale);
         $message .= \App\Support\WhatsAppMessage::footer();
-        $sent = app(ClientNoticeService::class)->send($sale->customer->phone_number, $message);
-        if ($sent === 'none') {
-            return 'The payment link could not be sent to this phone.';
+
+        return $this->deliverPaymentLink($sale->customer->phone_number, $message);
+    }
+
+    protected function wholeAmount($value)
+    {
+        $digits = preg_replace('/\D/', '', (string) $value);
+        if ($digits === '') {
+            return null;
         }
 
-        return null;
+        return (int) $digits;
+    }
+
+    protected function deliverPaymentLink($phone, $message)
+    {
+        $phone = trim((string) $phone);
+        if ($phone === '') {
+            return 'This client does not have a phone number.';
+        }
+        try {
+            $sent = app(\App\Services\BeyondWasenderService::class)->sendTextRaw($phone, $message, false);
+        } catch (\Throwable $e) {
+            \Log::warning('payment link whatsapp failed', ['error' => $e->getMessage()]);
+
+            return 'This phone number cannot receive WhatsApp. Check the number and try again.';
+        }
+        if (! empty($sent['success'])) {
+            return null;
+        }
+        $error = isset($sent['error']) ? trim((string) $sent['error']) : '';
+        \Log::warning('payment link whatsapp failed', ['error' => $error !== '' ? $error : 'no response']);
+        try {
+            $smsPhone = '+'.preg_replace('/\D/', '', $phone);
+            $smsText = trim(preg_replace('/\*+|_+|━+/u', '', $message));
+            $sms = app(\App\Services\Messaging\NotificationRouter::class)->sendSms($smsPhone, $smsText);
+            if (! empty($sms['success']) && empty($sms['skipped'])) {
+                return null;
+            }
+        } catch (\Throwable $e) {
+            \Log::warning('payment link sms failed', ['error' => $e->getMessage()]);
+        }
+
+        return $error !== '' ? $error : 'The payment link could not be sent to this phone.';
     }
 
     protected function sendGroupedPaymentLink($sales, $amount)
@@ -1842,7 +1891,7 @@ class PaymentController extends Controller
         if ($sum < 100) {
             return 'There is no whole amount of at least 100 XAF left to request.';
         }
-        if ($amount === null || $amount > $sum) {
+        if ($amount === null || $amount < 100 || $amount > $sum) {
             $amount = $sum;
         }
         if ($amount < 100) {
@@ -1881,7 +1930,7 @@ class PaymentController extends Controller
             if ($sum < 100) {
                 return 'There is no whole amount of at least 100 XAF left to request.';
             }
-            if ($amount === null || $amount > $sum) {
+            if ($amount === null || $amount < 100 || $amount > $sum) {
                 $amount = $sum;
             }
         }
@@ -1892,11 +1941,7 @@ class PaymentController extends Controller
         }
         $message .= "\n\nTap this link to pay:\n".\App\Support\SalePayQr::payUrl($anchor);
         $message .= \App\Support\WhatsAppMessage::footer();
-        $sent = app(ClientNoticeService::class)->send($customer->phone_number, $message);
-        if ($sent === 'none') {
-            return 'The payment link could not be sent to this phone.';
-        }
 
-        return null;
+        return $this->deliverPaymentLink($customer->phone_number, $message);
     }
 }

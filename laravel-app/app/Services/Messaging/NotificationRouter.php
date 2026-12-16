@@ -222,7 +222,7 @@ class NotificationRouter
             }
         }
 
-        $result = $this->wasender->sendTextRaw($phone, $message, false);
+        $result = $this->wasender->sendTextRaw($phone, $message, false, 'otp');
         $result['provider'] = 'whatsmai';
         if (! empty($result['success']) && $tail !== '') {
             \Illuminate\Support\Facades\Cache::put($hourKey, ((int) \Illuminate\Support\Facades\Cache::get($hourKey, 0)) + 1, now()->addMinutes(30));

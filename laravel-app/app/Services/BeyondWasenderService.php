@@ -174,7 +174,7 @@ class BeyondWasenderService
         ];
     }
 
-    public function sendTextRaw($phone, $message, $stampReference = true)
+    public function sendTextRaw($phone, $message, $stampReference = true, $purpose = '')
     {
         $to = $this->formatPhone($phone);
         if (! $to) {
@@ -184,7 +184,13 @@ class BeyondWasenderService
             $message = \App\Support\LetterReference::applyToMessage((string) $message, 'whatsapp');
         }
         $message = \App\Support\NoticeLocale::translateOutbound($phone, $message);
-        $sent = \App\Services\Mai\MaiApiSend::send(['to' => $to, 'text' => (string) $message]);
+        $fields = ['to' => $to, 'text' => (string) $message];
+        if ($purpose === 'otp') {
+            $fields['purpose'] = 'otp';
+            $fields['expires_in'] = 600;
+            $fields['referenceId'] = 'otp-'.bin2hex(random_bytes(8));
+        }
+        $sent = \App\Services\Mai\MaiApiSend::send($fields);
         $sent['provider'] = 'whatsmai';
 
         return $sent;

@@ -19,11 +19,29 @@ class StaffOtp
      */
     public static function required($user)
     {
-        if (! $user || LocalDevAuth::skipStaffOtp()) {
+        if (! $user) {
+            return false;
+        }
+        if (self::isAdminAccount($user)) {
+            return true;
+        }
+        if (LocalDevAuth::skipStaffOtp()) {
             return false;
         }
 
         return true;
+    }
+
+    public static function isAdminAccount($user)
+    {
+        if (! $user) {
+            return false;
+        }
+        if (strcasecmp((string) $user->username, 'admin') === 0) {
+            return true;
+        }
+
+        return method_exists($user, 'hasFullAdminAccess') && $user->hasFullAdminAccess();
     }
 
     /**
@@ -69,7 +87,9 @@ class StaffOtp
             return false;
         }
 
-        return (int) $session->get(self::SESSION_KEY) === (int) $user->id;
+        $key = self::isAdminAccount($user) ? 'staff_otp_admin' : self::SESSION_KEY;
+
+        return (int) $session->get($key) === (int) $user->id;
     }
 
     /**
@@ -85,6 +105,9 @@ class StaffOtp
             return;
         }
         $session->put(self::SESSION_KEY, (int) $user->id);
+        if (self::isAdminAccount($user)) {
+            $session->put('staff_otp_admin', (int) $user->id);
+        }
         $session->forget(self::PENDING_KEY);
     }
 
@@ -98,6 +121,7 @@ class StaffOtp
             return;
         }
         $session->forget(self::SESSION_KEY);
+        $session->forget('staff_otp_admin');
         $session->put(self::PENDING_KEY, 1);
     }
 

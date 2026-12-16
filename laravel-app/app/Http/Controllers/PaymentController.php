@@ -68,13 +68,26 @@ class PaymentController extends Controller
         if ($sales->isEmpty()) {
             return redirect()->route('payment.index')->with('not_permitted', 'Those bills are no longer open.');
         }
-        $customerId = (int) $sales->first()->customer_id;
+        $clientKey = null;
+        $customer = null;
         foreach ($sales as $sale) {
-            if ((int) $sale->customer_id !== $customerId) {
+            $row = $sale->customer;
+            $key = $row ? \App\Support\CustomerDuplicates::billKey($row) : '';
+            if ($key === '') {
+                $key = 'c:'.(int) $sale->customer_id;
+            }
+            if ($clientKey === null) {
+                $clientKey = $key;
+            } elseif ($key !== $clientKey) {
                 return redirect()->route('payment.index')->with('not_permitted', 'Choose bills for one client.');
             }
+            if ($row && ($customer === null || trim((string) $customer->phone_number) === '')) {
+                $customer = $row;
+            }
         }
-        $customer = $sales->first()->customer;
+        if (! $customer) {
+            $customer = $sales->first()->customer;
+        }
         if ($sales->count() > 1 && $this->isSharedCustomer($customer)) {
             return redirect()->route('payment.index')->with('not_permitted', 'Walk-in bills stay separate.');
         }

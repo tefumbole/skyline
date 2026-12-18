@@ -694,6 +694,7 @@ class CothReservationService
             $row->customer_id = $this->customerId($row);
             $row->sale_id = $this->recordSale($row);
             $row->save();
+            $this->creditReservationDeposit($row);
             $this->setSlotStatus($row, 'held', 'booked');
             $this->confirmChairHold($row);
             $this->notify($row);
@@ -741,6 +742,96 @@ class CothReservationService
 
             return $row;
         });
+    }
+
+    /**
+     * Put the money already paid on the client's deposit. A later payment
+     * adds only the difference, so the same reservation is not credited twice.
+     */
+    public function creditReservationDeposit(CothReservation $reservation)
+    {
+        $paid = (int) $reservation->amount_paid;
+        if ($paid < 1 || ! $reservation->customer_id || ! Schema::hasTable('customers')) {
+            return;
+        }
+        $customer = Customer::where('id', $reservation->customer_id)->lockForUpdate()->first();
+        if (! $customer) {
+            return;
+        }
+        $marker = 'coth-reserve:'.$reservation->id;
+        $already = 0;
+        if (Schema::hasTable('deposits')) {
+            $already = (int) \App\Deposit::where('customer_id', $customer->id)
+                ->where('note', 'like', $marker.'%')
+                ->sum('amount');
+        }
+        $delta = $paid - $already;
+        if ($delta < 1) {
+            return;
+        }
+        $customer->deposit = (float) $customer->deposit + $delta;
+        $customer->save();
+        if (! Schema::hasTable('deposits')) {
+            return;
+        }
+        $deposit = new \App\Deposit();
+        $deposit->amount = $delta;
+        $deposit->customer_id = $customer->id;
+        $deposit->user_id = auth()->id() ?: 1;
+        $deposit->note = $marker.':'.$reservation->reference;
+        if (Schema::hasColumn('deposits', 'payment_reference')) {
+            $deposit->payment_reference = 'coth-'.$reservation->reference;
+        }
+        if (Schema::hasColumn('deposits', 'payment_method')) {
+            $deposit->payment_method = $reservation->pay_method === 'card' ? 3 : 1;
+        }
+        if (Schema::hasColumn('deposits', 'status')) {
+            $deposit->status = 1;
+        }
+        $deposit->save();
+    }
+
+    /**
+     * Remove a reservation and open its table again.
+     */
+    public function removeReservation(CothReservation $reservation)
+    {
+        return DB::transaction(function () use ($reservation) {
+            $row = CothReservation::where('id', $reservation->id)->lockForUpdate()->first();
+            if (! $row) {
+                return '';
+            }
+            $reference = (string) $row->reference;
+            if ($row->status === 'confirmed') {
+                $this->releaseBookedChairs($row);
+                $this->setSlotStatus($row, 'booked', 'open');
+            } elseif ($row->status === 'held') {
+                $this->releaseChairHold($row);
+                $this->setSlotStatus($row, 'held', 'open');
+            }
+            if (Schema::hasTable('coth_reservation_days')) {
+                DB::table('coth_reservation_days')->where('coth_reservation_id', $row->id)->delete();
+            }
+            $row->delete();
+
+            return $reference;
+        });
+    }
+
+    protected function releaseBookedChairs(CothReservation $reservation)
+    {
+        $qty = (int) ($reservation->extra_chairs_qty ?? 0);
+        if ($qty <= 0) {
+            return;
+        }
+        foreach ($this->stayDates($reservation) as $day) {
+            $row = CothExtraChairInventory::whereDate('event_date', $day)->lockForUpdate()->first();
+            if (! $row) {
+                continue;
+            }
+            $row->booked = max(0, (int) $row->booked - $qty);
+            $row->save();
+        }
     }
 
     protected function customerId(CothReservation $reservation)

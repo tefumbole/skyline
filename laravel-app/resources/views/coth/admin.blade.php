@@ -350,10 +350,21 @@
                             <td>{{ $r->status }}</td>
                             <td>{{ $r->payment_status }}</td>
                             <td>
+                                <a href="{{ route('coth.admin.print', $r->id) }}" target="_blank" rel="noopener">Print</a>
                                 @if($r->sale_id)<a href="{{ url('sales/gen_invoice/'.$r->sale_id) }}">Invoice</a>@endif
                                 @if($r->status === 'confirmed')
                                     <a href="#" onclick="document.getElementById('amend-{{ $r->id }}').style.display='block';return false;">Amend chairs</a>
                                 @endif
+                                <form method="POST" action="{{ route('coth.admin.delete', $r->id) }}" style="display:inline;" onsubmit="return confirm('Delete {{ $r->reference }} and free the table?');">
+                                    @csrf
+                                    <input type="hidden" name="tab" value="reservations">
+                                    @foreach($filters as $key => $value)
+                                        @if($value !== null && $value !== '')
+                                            <input type="hidden" name="{{ $key }}" value="{{ $value }}">
+                                        @endif
+                                    @endforeach
+                                    <button type="submit" style="border:0;background:transparent;color:#8a1f1f;font-weight:700;padding:0;">Delete</button>
+                                </form>
                             </td>
                         </tr>
                         @if($r->status === 'confirmed')

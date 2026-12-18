@@ -467,6 +467,7 @@ class CothAdminController extends Controller
             $reservation->balance = max(0, (int) $reservation->booking_total - (int) $reservation->amount_paid);
             $reservation->payment_status = $reservation->balance <= 0 ? 'paid' : 'partial';
             $reservation->save();
+            app(CothReservationService::class)->creditReservationDeposit($reservation);
 
             if (\Illuminate\Support\Facades\Schema::hasTable('payments') && $reservation->sale_id) {
                 try {
@@ -507,6 +508,27 @@ class CothAdminController extends Controller
         }
 
         return $this->adminBack('message', 'Reservation '.$reservation->reference.' amended ('.$before.' → '.$after.' chair(s)).');
+    }
+
+    public function printReservation($id)
+    {
+        $this->authorizeStaff();
+        $reservation = CothReservation::with('table.section')->findOrFail($id);
+
+        return view('coth.print', [
+            'reservation' => $reservation,
+            'lh' => \App\Support\Letterhead::viewVars(),
+        ]);
+    }
+
+    public function deleteReservation($id, CothReservationService $reservations)
+    {
+        $this->authorizeStaff();
+        $reservation = CothReservation::findOrFail($id);
+        $reference = $reservations->removeReservation($reservation);
+        CothAudit::write('delete', 'coth_reservations', (int) $id, 'Reservation '.$reference.' deleted. The table is open again.');
+
+        return $this->adminBack('message', 'Reservation '.$reference.' was deleted. The table is available again.');
     }
 
     public function updateSlot(Request $request, $id)

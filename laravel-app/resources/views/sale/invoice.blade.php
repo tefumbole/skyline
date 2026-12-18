@@ -319,8 +319,12 @@
                 </td>
                 <td>
                     <span class="label">{{ trans('file.To') }}</span>
-                    <span class="name">{{ @$lims_customer_data->name }}</span><br>
+                    <span class="name">{{ ! empty($cothReservation) && $cothReservation->customer_name ? $cothReservation->customer_name : @$lims_customer_data->name }}</span><br>
                     @if(@$lims_customer_data->phone_number){{ $lims_customer_data->phone_number }}<br>@endif
+                    @if(! empty($cothReservation))
+                        <strong>Table:</strong> {{ optional($cothReservation->table)->code }}@if(optional(optional($cothReservation->table)->section)->name) · {{ $cothReservation->table->section->name }}@endif<br>
+                        <strong>Deposit:</strong> {{ number_format((int) $cothReservation->amount_paid) }} FCFA<br>
+                    @endif
                     @if(@$lims_customer_data->email){{ $lims_customer_data->email }}<br>@endif
                     @if(@$lims_customer_data->address){{ $lims_customer_data->address }}@endif
                     @if(@$lims_customer_data->city){{ @$lims_customer_data->address ? ', ' : '' }}{{ $lims_customer_data->city }}@endif
@@ -363,6 +367,8 @@
                     if ($productCode) {
                         $product_name .= ' ['.$productCode.']';
                     }
+                } elseif (! empty($cothReservation) && strpos((string) ($lims_product_data->code ?? ''), 'coth-table-') === 0) {
+                    $product_name = $lims_product_data->name;
                 } else {
                     $product_name = $lims_product_data->name.($productCode ? ' ['.$productCode.']' : '');
                 }

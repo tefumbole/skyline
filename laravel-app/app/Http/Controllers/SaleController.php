@@ -308,7 +308,9 @@ class SaleController extends Controller
                 $nestedData['biller'] = $biller ? $biller->name : 'NAN';
                 $deposit = $customer ? ((float) $customer->deposit - (float) $customer->expense) : 0;
                 $points = $customer ? $customer->points : 0;
-                $nestedData['customer'] = ($customer ? $customer->name : '').'<input type="hidden" class="deposit" value="'.$deposit.'" />'.'<input type="hidden" class="points" value="'.$points.'" />';
+                $cothFacts = $this->cothInvoiceFacts($sale);
+                $guestName = $cothFacts['guest'] !== '' ? $cothFacts['guest'] : ($customer ? $customer->name : '');
+                $nestedData['customer'] = $guestName.'<input type="hidden" class="deposit" value="'.$deposit.'" />'.'<input type="hidden" class="points" value="'.$points.'" />';
 
                 if($sale->sale_status == 1){
                     $nestedData['sale_status'] = '<div class="badge badge-success">'.trans('file.Completed').'</div>';
@@ -381,8 +383,17 @@ class SaleController extends Controller
                     $coupon_code = $coupon->code;
                 else
                     $coupon_code = null;
+                $cothFacts = $this->cothInvoiceFacts($sale);
+                $invoiceName = $cothFacts['guest'] !== '' ? $cothFacts['guest'] : ($customer ? $customer->name : '');
+                $invoiceAddress = $customer ? $customer->address : '';
+                if ($cothFacts['table'] !== '') {
+                    $invoiceAddress = 'Table: '.$cothFacts['table'];
+                    if ($cothFacts['deposit'] !== '') {
+                        $invoiceAddress .= '<br>Deposit: '.$cothFacts['deposit'];
+                    }
+                }
 
-                $nestedData['sale'] = array( '[ "'.date(config('date_format').' H:i', strtotime($sale->created_at)).'"', ' "'.$sale->reference_no.'"', ' "'.$sale_status.'"', ' "'.($biller ? $biller->name : '').'"', ' "'.($biller ? $biller->company_name : '').'"', ' "'.($biller ? $biller->email : '').'"', ' "'.($biller ? $biller->phone_number : '').'"', ' "'.($biller ? $biller->address : '').'"', ' "'.($biller ? $biller->city : '').'"', ' "'.($customer ? $customer->name : '').'"', ' "'.($customer ? $customer->phone_number : '').'"', ' "'.($customer ? $customer->address : '').'"', ' "'.($customer ? $customer->city : '').'"', ' "'.$sale->id.'"', ' "'.$sale->total_tax.'"', ' "'.$sale->total_discount.'"', ' "'.$sale->total_price.'"', ' "'.$sale->order_tax.'"', ' "'.$sale->order_tax_rate.'"', ' "'.$sale->order_discount.'"', ' "'.$sale->shipping_cost.'"', ' "'.$sale->grand_total.'"', ' "'.$sale->paid_amount.'"', ' "'.preg_replace('/[\n\r]/', "<br>", $sale->sale_note).'"', ' "'.preg_replace('/[\n\r]/', "<br>", $sale->staff_note).'"', ' "'.($staff ? $staff->name : '').'"', ' "'.($staff ? $staff->email : '').'"', ' "'.($warehouse ? $warehouse->name : '').'"', ' "'.$coupon_code.'"', ' "'.$sale->coupon_discount.'"]'
+                $nestedData['sale'] = array( '[ "'.date(config('date_format').' H:i', strtotime($sale->created_at)).'"', ' "'.$sale->reference_no.'"', ' "'.$sale_status.'"', ' "'.($biller ? $biller->name : '').'"', ' "'.($biller ? $biller->company_name : '').'"', ' "'.($biller ? $biller->email : '').'"', ' "'.($biller ? $biller->phone_number : '').'"', ' "'.($biller ? $biller->address : '').'"', ' "'.($biller ? $biller->city : '').'"', ' "'.$invoiceName.'"', ' "'.($customer ? $customer->phone_number : '').'"', ' "'.$invoiceAddress.'"', ' "'.($customer ? $customer->city : '').'"', ' "'.$sale->id.'"', ' "'.$sale->total_tax.'"', ' "'.$sale->total_discount.'"', ' "'.$sale->total_price.'"', ' "'.$sale->order_tax.'"', ' "'.$sale->order_tax_rate.'"', ' "'.$sale->order_discount.'"', ' "'.$sale->shipping_cost.'"', ' "'.$sale->grand_total.'"', ' "'.$sale->paid_amount.'"', ' "'.preg_replace('/[\n\r]/', "<br>", $sale->sale_note).'"', ' "'.preg_replace('/[\n\r]/', "<br>", $sale->staff_note).'"', ' "'.($staff ? $staff->name : '').'"', ' "'.($staff ? $staff->email : '').'"', ' "'.($warehouse ? $warehouse->name : '').'"', ' "'.$coupon_code.'"', ' "'.$sale->coupon_discount.'"]'
                 );
                 $data[] = $nestedData;
             }
@@ -2895,6 +2906,12 @@ class SaleController extends Controller
         if ($chargedSale) {
             app(\App\Services\Restaurant\RestaurantOrderService::class)->releaseRejectedCharges($chargedSale);
         }
+        if ($chargedSale && strpos((string) $chargedSale->reference_no, 'coth-') === 0) {
+            $booked = \App\CothReservation::where('sale_id', $chargedSale->id)->first();
+            if ($booked) {
+                app(\App\Services\Coth\CothReservationService::class)->ensureSaleProduct($booked);
+            }
+        }
         $lims_product_sale_data = Product_Sale::where('sale_id', $id)->get()->filter(function ($row) {
             return (float) $row->total > 0.009;
         })->values();
@@ -2916,7 +2933,13 @@ class SaleController extends Controller
             }
             else
                 $product_sale[7][$key] = 'N/A';
-            $product_sale[0][$key] = $product->name . ' [' . $product->code . ']';
+            if (! $product) {
+                $product_sale[0][$key] = 'Product';
+            } elseif (strpos((string) $product->code, 'coth-table-') === 0) {
+                $product_sale[0][$key] = $product->name;
+            } else {
+                $product_sale[0][$key] = $product->name . ' [' . $product->code . ']';
+            }
             $product_sale[1][$key] = $product_sale_data->qty;
             $product_sale[2][$key] = $unit;
             $product_sale[3][$key] = $product_sale_data->tax;
@@ -2972,6 +2995,7 @@ class SaleController extends Controller
                 $signature = $sign['src'];
             }
         }
+        $coth = $this->cothInvoiceFacts($saleRow);
         $product_sale['meta'] = [
             'payments' => $payments,
             'payment_status' => $paymentStatus,
@@ -2979,9 +3003,36 @@ class SaleController extends Controller
             'currency' => $currencyCode,
             'when' => $saleRow && $saleRow->created_at ? $saleRow->created_at->format('d-m-Y H:i') : '',
             'signature' => $signature,
+            'guest' => $coth['guest'],
+            'table' => $coth['table'],
+            'deposit' => $coth['deposit'],
         ];
 
         return $product_sale;
+    }
+
+    protected function cothInvoiceFacts($sale)
+    {
+        $empty = array('guest' => '', 'table' => '', 'deposit' => '');
+        if (! $sale || strpos((string) $sale->reference_no, 'coth-') !== 0) {
+            return $empty;
+        }
+        $reservation = \App\CothReservation::with('table.section')->where('sale_id', $sale->id)->first();
+        if (! $reservation) {
+            return $empty;
+        }
+        $table = $reservation->table;
+        $label = $table ? (string) $table->code : '';
+        $section = $table && $table->section ? (string) $table->section->name : '';
+        if ($section !== '') {
+            $label = trim($label.' · '.$section);
+        }
+
+        return array(
+            'guest' => (string) $reservation->customer_name,
+            'table' => $label,
+            'deposit' => number_format((int) $reservation->amount_paid).' FCFA',
+        );
     }
 
     public function saleByCsv()
@@ -3592,6 +3643,13 @@ class SaleController extends Controller
         }
         app(\App\Services\Restaurant\RestaurantOrderService::class)->releaseRejectedCharges($lims_sale_data);
         $lims_sale_data = $lims_sale_data->fresh() ?: $lims_sale_data;
+        $cothReservation = null;
+        if (strpos((string) $lims_sale_data->reference_no, 'coth-') === 0) {
+            $cothReservation = \App\CothReservation::with('table.section')->where('sale_id', $lims_sale_data->id)->first();
+            if ($cothReservation) {
+                app(\App\Services\Coth\CothReservationService::class)->ensureSaleProduct($cothReservation);
+            }
+        }
         $lims_product_sale_data = Product_Sale::where('sale_id', $id)->get();
         $lims_biller_data = Biller::find($lims_sale_data->biller_id);
         $lims_warehouse_data = Warehouse::find($lims_sale_data->warehouse_id);
@@ -3624,7 +3682,7 @@ class SaleController extends Controller
         $sunmiPrint = $posSetting && (int) $posSetting->sunmi_print_enabled === 1;
         $sunmiPaperMm = $posSetting && (int) $posSetting->sunmi_paper_mm === 58 ? 58 : 80;
 
-        return view('sale.invoice', compact('header', 'footer', 'water_mark', 'all_permission', 'lims_account_data_cradit', 'lims_account_data_debit', 'lims_sale_data', 'lims_product_sale_data', 'lims_biller_data', 'lims_warehouse_data', 'lims_customer_data', 'lims_payment_data', 'numberInWords', 'sunmiPrint', 'sunmiPaperMm'));
+        return view('sale.invoice', compact('header', 'footer', 'water_mark', 'all_permission', 'lims_account_data_cradit', 'lims_account_data_debit', 'lims_sale_data', 'lims_product_sale_data', 'lims_biller_data', 'lims_warehouse_data', 'lims_customer_data', 'lims_payment_data', 'numberInWords', 'sunmiPrint', 'sunmiPaperMm', 'cothReservation'));
     }
 
     public function confirmCash($sale, $token)

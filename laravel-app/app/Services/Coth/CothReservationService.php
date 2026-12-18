@@ -905,6 +905,7 @@ class CothReservationService
                         ? ' · Drinks: '.implode(', ', array_map(function ($drink) { return $drink['name']; }, $reservation->selectedDrinks()))
                         : ''),
             ]);
+            $this->attachTableProduct($sale, $reservation);
             if (Schema::hasTable('payments') && (int) $reservation->amount_paid > 0) {
                 try {
                     $payment = new Payment();
@@ -932,6 +933,108 @@ class CothReservationService
 
             return null;
         }
+    }
+
+    /**
+     * Make sure an existing Chill on the Hill sale has the booked table as its product.
+     */
+    public function ensureSaleProduct(CothReservation $reservation)
+    {
+        if (! $reservation->sale_id || ! Schema::hasTable('product_sales')) {
+            return;
+        }
+        $sale = Sale::find($reservation->sale_id);
+        if (! $sale) {
+            return;
+        }
+        $existing = \App\Product_Sale::where('sale_id', $sale->id)->where('total', '>', 0)->count();
+        if ($existing > 0) {
+            return;
+        }
+        try {
+            $this->attachTableProduct($sale, $reservation);
+        } catch (\Throwable $e) {
+            \Log::warning('coth sale product: '.$e->getMessage());
+        }
+    }
+
+    protected function attachTableProduct(Sale $sale, CothReservation $reservation)
+    {
+        if (! Schema::hasTable('products') || ! Schema::hasTable('product_sales')) {
+            return;
+        }
+        $product = $this->tableProduct($reservation);
+        if (! $product) {
+            return;
+        }
+        $total = (int) ($reservation->booking_total ?: $reservation->final_price);
+        if ($total < 1) {
+            $total = (int) $reservation->final_price;
+        }
+        $line = new \App\Product_Sale();
+        $line->sale_id = $sale->id;
+        $line->product_id = $product->id;
+        $line->category_id = $product->category_id;
+        $line->warehouse_id = $sale->warehouse_id;
+        $line->qty = 1;
+        $line->sale_unit_id = $product->sale_unit_id ?: $product->unit_id;
+        $line->net_unit_price = $total;
+        $line->discount = 0;
+        $line->tax_rate = 0;
+        $line->tax = 0;
+        $line->total = $total;
+        $line->save();
+    }
+
+    protected function tableProduct(CothReservation $reservation)
+    {
+        $table = $reservation->table ?: CothTable::find($reservation->coth_table_id);
+        $name = $table ? trim((string) $table->code) : '';
+        if ($name === '' && $table) {
+            $name = trim((string) $table->name);
+        }
+        if ($name === '') {
+            $name = 'Chill on the Hill table';
+        }
+        $code = 'coth-table-'.($table ? $table->id : $reservation->id);
+        $product = \App\Product::where('code', $code)->first();
+        if ($product) {
+            if ($product->name !== $name) {
+                $product->name = $name;
+                $product->save();
+            }
+
+            return $product;
+        }
+        $category = \App\Category::where('name', 'Chill on the Hill')->first();
+        if (! $category) {
+            $category = \App\Category::create([
+                'name' => 'Chill on the Hill',
+                'is_active' => 1,
+            ]);
+        }
+        $unit = \App\Unit::where('unit_code', 'service')->first() ?: \App\Unit::query()->orderBy('id')->first();
+        $product = new \App\Product();
+        $product->name = $name;
+        $product->code = $code;
+        $product->type = 'service';
+        $product->barcode_symbology = 'C128';
+        $product->category_id = $category->id;
+        $product->unit_id = $unit ? $unit->id : 0;
+        $product->purchase_unit_id = $unit ? $unit->id : 0;
+        $product->sale_unit_id = $unit ? $unit->id : 0;
+        $product->cost = 0;
+        $product->price = $table ? (int) $table->price : (int) $reservation->final_price;
+        $product->qty = 0;
+        $product->tax_method = 1;
+        $product->is_active = 1;
+        $product->product_details = 'Chill on the Hill table';
+        if (Schema::hasColumn('products', 'image')) {
+            $product->image = 'zummXD2dvAtI.png';
+        }
+        $product->save();
+
+        return $product;
     }
 
     protected function drinkPayload(array $guest)

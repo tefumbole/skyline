@@ -116,11 +116,10 @@
                     <tr><th>Description</th><th class="num">Amount</th></tr>
                 </thead>
                 <tbody>
-                    <tr><td>Listed table</td><td class="num">{{ $money($reservation->list_price) }}</td></tr>
                     @if ((int) $reservation->discount_amount > 0)
                         <tr><td>Discount</td><td class="num">−{{ $money($reservation->discount_amount) }}</td></tr>
                     @endif
-                    <tr><td>Table {{ $table ? $table->code : '' }}</td><td class="num">{{ $money($reservation->final_price) }}</td></tr>
+                    <tr><td><strong>Table {{ $table ? $table->code : '' }}</strong></td><td class="num"><strong>{{ $money($reservation->final_price) }}</strong></td></tr>
                     @if ($extraQty > 0)
                         <tr><td>Extra chairs</td><td class="num">{{ $money($reservation->extra_chairs_amount) }}</td></tr>
                     @endif
@@ -128,7 +127,7 @@
                     <tr><td>Balance</td><td class="num">{{ $money($reservation->balance) }}</td></tr>
                 </tbody>
                 <tfoot>
-                    <tr><th>Booking total</th><th class="num">{{ $money($reservation->booking_total ?: $reservation->final_price) }}</th></tr>
+                    <tr><th>Expected Spending</th><th class="num">{{ $money($reservation->booking_total ?: $reservation->final_price) }}</th></tr>
                 </tfoot>
             </table>
             <p class="note">The deposit is part of the payment for what will be consumed. It is not a fee. The deposit is non-refundable.</p>

@@ -521,6 +521,31 @@ class CothAdminController extends Controller
         ]);
     }
 
+    public function sendReservation(Request $request, $id)
+    {
+        $this->authorizeStaff();
+        $reservation = CothReservation::with('table.section')->findOrFail($id);
+        $phone = trim((string) $request->input('phone', $reservation->phone));
+        $table = $reservation->table;
+        $heading = 'Chill on the Hill invoice '.$reservation->reference;
+        if ($table) {
+            $heading .= '. Table '.$table->code;
+        }
+        $heading .= '. Paid '.number_format((int) $reservation->amount_paid).' FCFA. Remaining '.number_format((int) $reservation->balance).' FCFA.';
+        $status = app(\App\Support\SendReportPdf::class)->send('coth.print', [
+            'reservation' => $reservation,
+            'lh' => \App\Support\Letterhead::viewVars(),
+            'heading' => $heading,
+        ], $phone, $reservation->reference.'.pdf');
+        $ok = $status === 'sent';
+        $text = $ok ? 'Invoice '.$reservation->reference.' was sent to the client.' : $status;
+        if ($request->input('from') === 'print') {
+            return redirect()->route('coth.admin.print', $reservation->id)->with($ok ? 'message' : 'not_permitted', $text);
+        }
+
+        return $this->adminBack($ok ? 'message' : 'not_permitted', $text);
+    }
+
     public function deleteReservation($id, CothReservationService $reservations)
     {
         $this->authorizeStaff();

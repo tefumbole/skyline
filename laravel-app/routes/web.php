@@ -558,6 +558,7 @@ Route::group(['middleware' => ['auth', 'active', 'intern.compliance']], function
     Route::post('/admin/coth/chair-inventory', 'CothAdminController@updateChairInventory')->name('coth.admin.chair_inventory');
     Route::post('/admin/coth/reservation/{id}/amend-chairs', 'CothAdminController@amendChairs')->name('coth.admin.amend_chairs');
     Route::get('/admin/coth/reservation/{id}/print', 'CothAdminController@printReservation')->name('coth.admin.print');
+    Route::post('/admin/coth/reservation/{id}/send', 'CothAdminController@sendReservation')->name('coth.admin.send');
     Route::post('/admin/coth/reservation/{id}/delete', 'CothAdminController@deleteReservation')->name('coth.admin.delete');
     Route::get('/admin/help', 'TestingManualController@index')->name('admin.help');
     Route::post('/admin/help/result', 'TestingManualController@save')->name('admin.help.result');

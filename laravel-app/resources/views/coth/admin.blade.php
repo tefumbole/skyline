@@ -351,6 +351,16 @@
                             <td>{{ $r->payment_status }}</td>
                             <td>
                                 <a href="{{ route('coth.admin.print', $r->id) }}" target="_blank" rel="noopener">Print</a>
+                                <form method="POST" action="{{ route('coth.admin.send', $r->id) }}" style="display:inline;" onsubmit="return confirm('Send the invoice for {{ $r->reference }} to the client on WhatsApp?');">
+                                    @csrf
+                                    <input type="hidden" name="tab" value="reservations">
+                                    @foreach($filters as $key => $value)
+                                        @if($value !== null && $value !== '')
+                                            <input type="hidden" name="{{ $key }}" value="{{ $value }}">
+                                        @endif
+                                    @endforeach
+                                    <button type="submit" style="border:0;background:transparent;color:#0c1830;font-weight:700;padding:0;">Send</button>
+                                </form>
                                 @if($r->sale_id)<a href="{{ url('sales/gen_invoice/'.$r->sale_id) }}">Invoice</a>@endif
                                 @if($r->status === 'confirmed')
                                     <a href="#" onclick="document.getElementById('amend-{{ $r->id }}').style.display='block';return false;">Amend chairs</a>

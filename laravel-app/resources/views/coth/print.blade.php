@@ -29,6 +29,17 @@
             $how .= ' · '.$reservation->pay_method;
         }
         $how .= ' · '.$reservation->status;
+        $headerSrc = ! empty($lh['quotationHeaderUrl']) ? $lh['quotationHeaderUrl'] : '';
+        $footerSrc = ! empty($lh['quotationFooterUrl']) ? $lh['quotationFooterUrl'] : '';
+        if (! empty($sending)) {
+            $letter = \App\Support\Letterhead::ensureSynced();
+            if (! empty($letter['header_path'])) {
+                $headerSrc = \App\Support\Letterhead::pdfImage($letter['header_path'], 1400, true);
+            }
+            if (! empty($letter['footer_path'])) {
+                $footerSrc = \App\Support\Letterhead::pdfImage($letter['footer_path'], 1400, true);
+            }
+        }
     @endphp
     <style>
         * { box-sizing: border-box; }
@@ -56,10 +67,21 @@
     </style>
 </head>
 <body>
-    <div class="toolbar"><button type="button" onclick="window.print()">Print</button></div>
+    @if(empty($sending))
+    <div class="toolbar">
+        <button type="button" onclick="window.print()">Print</button>
+        <form method="POST" action="{{ route('coth.admin.send', $reservation->id) }}" style="display:inline;" onsubmit="return confirm('Send this invoice to the client on WhatsApp?');">
+            @csrf
+            <input type="hidden" name="from" value="print">
+            <button type="submit">Send to client</button>
+        </form>
+        @if(session('message'))<span>{{ session('message') }}</span>@endif
+        @if(session('not_permitted'))<span>{{ session('not_permitted') }}</span>@endif
+    </div>
+    @endif
     <div class="sheet">
-        @if (! empty($lh['quotationHeaderUrl']))
-            <img class="letter-header" src="{{ $lh['quotationHeaderUrl'] }}" alt="">
+        @if ($headerSrc !== '')
+            <img class="letter-header" src="{{ $headerSrc }}" alt="">
         @endif
         <div class="pad">
             <h1>Reservation</h1>
@@ -125,8 +147,8 @@
                 </tfoot>
             </table>
         </div>
-        @if (! empty($lh['quotationFooterUrl']))
-            <img class="letter-footer" src="{{ $lh['quotationFooterUrl'] }}" alt="">
+        @if ($footerSrc !== '')
+            <img class="letter-footer" src="{{ $footerSrc }}" alt="">
         @endif
     </div>
 </body>

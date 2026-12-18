@@ -45,6 +45,11 @@ class CothReservation extends Model
         return url('/chill-on-the-hill/reservation/'.$this->public_token);
     }
 
+    public function invoiceUrl()
+    {
+        return url('/chill-on-the-hill/reservation/'.$this->public_token.'/invoice');
+    }
+
     public function arriveUrl()
     {
         return url('/chill-on-the-hill/arrive/'.$this->public_token);

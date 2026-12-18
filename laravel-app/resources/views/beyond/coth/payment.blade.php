@@ -54,6 +54,12 @@
                     @csrf
                     <input type="hidden" name="method" id="coth-pay-method" value="momo">
 
+                    <div class="sm:col-span-2" id="coth-momo-phone-wrap">
+                        <label for="coth-momo-phone" class="block text-sm text-white/70 mb-1">Mobile Money number</label>
+                        <input id="coth-momo-phone" name="momo_phone" type="tel" inputmode="tel" autocomplete="tel" value="{{ $reservation->phone }}" class="w-full rounded-xl px-4 py-3 text-black" placeholder="6XXXXXXXX">
+                        <p class="text-xs text-white/55 mt-1">MTN or Orange, with or without 237.</p>
+                    </div>
+
                     <label class="coth-pay-card rounded-2xl p-5 is-selected {{ $momo ? '' : 'is-disabled' }}" data-coth-pay="momo">
                         <input type="radio" name="method_radio" value="momo" class="sr-only" @if($momo) checked @endif @if(!$momo) disabled @endif>
                         <div class="flex items-center justify-between">
@@ -105,6 +111,8 @@
             cards.forEach(function (c) { c.classList.remove('is-selected'); });
             card.classList.add('is-selected');
             hidden.value = card.getAttribute('data-coth-pay');
+            var phoneWrap = document.getElementById('coth-momo-phone-wrap');
+            if (phoneWrap) phoneWrap.hidden = hidden.value !== 'momo';
             var radio = card.querySelector('input[type=radio]');
             if (radio) radio.checked = true;
         });

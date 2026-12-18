@@ -576,6 +576,75 @@ class CothReservationService
      * total for the full choice).
      * Returns confirmed, duplicate, flagged, or failed.
      */
+    /**
+     * Confirm a verified payment. If the hold expired after the guest paid,
+     * take the table again when it is still free.
+     */
+    public function applyVerifiedPayment(CothReservation $reservation, $successful, $amount, $reference, $method)
+    {
+        $result = $this->applyGateway($reservation, $successful, $amount, $reference, $method);
+        if ($result !== 'flagged' || ! $successful) {
+            return $result;
+        }
+
+        return $this->restorePaidHold($reservation->fresh(), $amount, $reference, $method);
+    }
+
+    protected function restorePaidHold($reservation, $amount, $reference, $method)
+    {
+        if (! $reservation) {
+            return 'failed';
+        }
+        $amount = (int) $amount;
+        $reference = trim((string) $reference);
+
+        return DB::transaction(function () use ($reservation, $amount, $reference, $method) {
+            $row = CothReservation::where('id', $reservation->id)->lockForUpdate()->first();
+            if (! $row) {
+                return 'failed';
+            }
+            if ($row->status === 'confirmed') {
+                return 'duplicate';
+            }
+            $required = (int) $row->amount_due;
+            if ($required <= 0) {
+                $required = (int) $row->deposit_due;
+            }
+            if ($amount < $required) {
+                return 'flagged';
+            }
+            foreach ($this->staySlotIds($row) as $slotId) {
+                $slot = CothSlot::where('id', $slotId)->lockForUpdate()->first();
+                if (! $slot || ! in_array($slot->status, ['open', 'held'], true)) {
+                    return 'flagged';
+                }
+                if ($slot->status === 'held') {
+                    $owner = CothReservation::where('coth_slot_id', $slot->id)
+                        ->where('status', 'held')
+                        ->where('id', '!=', $row->id)
+                        ->lockForUpdate()
+                        ->first();
+                    if ($owner) {
+                        return 'flagged';
+                    }
+                }
+            }
+            foreach ($this->staySlotIds($row) as $slotId) {
+                $slot = CothSlot::where('id', $slotId)->lockForUpdate()->first();
+                if ($slot && $slot->status === 'open') {
+                    $slot->status = 'held';
+                    $slot->save();
+                }
+            }
+            $row->status = 'held';
+            $row->hold_expires_at = now()->addMinutes(15);
+            $row->payment_status = 'pending';
+            $row->save();
+
+            return $this->applyGateway($row, true, $amount, $reference, $method);
+        });
+    }
+
     public function applyGateway(CothReservation $reservation, $successful, $amount, $reference, $method)
     {
         $reference = trim((string) $reference);
@@ -850,6 +919,7 @@ class CothReservationService
             } else {
                 $lines[] = '• The deposit is non-refundable.';
             }
+            $lines[] = '• Invoice: '.$reservation->invoiceUrl();
             $lines[] = '• View: '.$reservation->publicUrl();
             $byDay = $reservation->drinksByDay();
             if (count($byDay)) {

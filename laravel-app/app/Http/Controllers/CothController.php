@@ -1094,7 +1094,7 @@ class CothController extends Controller
         $reservation = CothReservation::where('public_token', $token)->firstOrFail();
         $reservation->load('table.section');
         if ($reservation->status === 'confirmed') {
-            return redirect()->route('coth.show', $token);
+            return redirect()->route('coth.invoice', $token);
         }
         if ($reservation->status !== 'held') {
             return redirect()->route('coth.index')->with('not_permitted', 'This hold is '.$reservation->status.'. Choose another table.');
@@ -1153,7 +1153,7 @@ class CothController extends Controller
             return back()->with('not_permitted', 'Visa is not available right now.');
         }
         try {
-            $link = $payments->start($reservation, $method);
+            $link = $payments->start($reservation, $method, $request->input('momo_phone'));
         } catch (\Throwable $e) {
             return back()->with('not_permitted', $e->getMessage());
         }
@@ -1170,6 +1170,13 @@ class CothController extends Controller
         if (! $reservation) {
             return redirect()->route('coth.index')->with('not_permitted', 'Payment could not be matched to a reservation.');
         }
+        if ($reservation->status === 'confirmed') {
+            return redirect()->route('coth.invoice', $reservation->public_token);
+        }
+        if ($reservation->status === 'held') {
+            return redirect()->route('coth.payment', $reservation->public_token)
+                ->with('not_permitted', 'Mobile Money has not confirmed this payment yet. The table is still held.');
+        }
 
         return redirect()->route('coth.show', $reservation->public_token);
     }
@@ -1179,6 +1186,9 @@ class CothController extends Controller
         $reservation = $payments->handleStripe($request->query('session_id'), $reservations);
         if (! $reservation) {
             return redirect()->route('coth.index')->with('not_permitted', 'Card payment could not be confirmed.');
+        }
+        if ($reservation->status === 'confirmed') {
+            return redirect()->route('coth.invoice', $reservation->public_token);
         }
 
         return redirect()->route('coth.show', $reservation->public_token);
@@ -1195,6 +1205,22 @@ class CothController extends Controller
             'reservation' => $reservation,
             'qr' => $arrivalQr,
             'verifyUrl' => $paid ? $reservation->arriveUrl() : null,
+        ]);
+    }
+
+    public function invoice($token)
+    {
+        $reservation = CothReservation::where('public_token', $token)->firstOrFail();
+        if ($reservation->status !== 'confirmed') {
+            abort(404);
+        }
+        $reservation->load('table.section');
+        $general_setting = \App\GeneralSetting::query()->orderByDesc('id')->first();
+
+        return view('beyond.coth.invoice', [
+            'reservation' => $reservation,
+            'general_setting' => $general_setting,
+            'lh' => \App\Support\Letterhead::viewVars(),
         ]);
     }
 

@@ -204,6 +204,9 @@ class RestaurantPayController extends Controller
 
             return response('ok', 200);
         }
+        if (app(\App\Services\Coth\CothPaymentService::class)->applyWebhook($request)) {
+            return response('ok', 200);
+        }
         if (strpos($external, 'client-momo-') === 0) {
             app(PaymentController::class)->applyClientMomoWebhook($request, $reference, $external);
 

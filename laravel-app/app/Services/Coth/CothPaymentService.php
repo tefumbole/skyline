@@ -20,7 +20,7 @@ class CothPaymentService
         return app(\App\Services\StripeCheckoutService::class)->secret() !== '';
     }
 
-    public function start(CothReservation $reservation, $method)
+    public function start(CothReservation $reservation, $method, $momoPhone = null)
     {
         if ($method === 'card') {
             if (! $this->cardConfigured()) {
@@ -33,25 +33,64 @@ class CothPaymentService
             throw new \RuntimeException('Mobile money is not configured.');
         }
 
-        return $this->campayLink($reservation);
+        return $this->campayLink($reservation, $momoPhone);
     }
 
     public function handleCampay(Request $request, CothReservationService $reservations)
     {
+        $reference = trim((string) ($request->input('reference') ?: $request->input('transaction_id') ?: ''));
         $reservation = $this->reservationFromExternal($request->input('external_reference'));
         if (! $reservation && $request->filled('reservation')) {
             $reservation = CothReservation::where('public_token', $request->input('reservation'))->first();
         }
+        if (! $reservation && $reference !== '') {
+            $body = app(\App\Services\CampayCollectService::class)->transaction($reference);
+            if (is_array($body)) {
+                $reservation = $this->reservationFromExternal(isset($body['external_reference']) ? $body['external_reference'] : '');
+            }
+        }
         if (! $reservation) {
             return null;
         }
-        $status = strtoupper((string) $request->input('status'));
-        $successful = $status === 'SUCCESSFUL';
-        $amount = $request->filled('amount') ? (int) $request->input('amount') : ($successful ? (int) $reservation->amount_due : 0);
-        $reference = (string) ($request->input('reference') ?: $request->input('transaction_id') ?: '');
-        $reservations->applyGateway($reservation, $successful, $amount, $reference, 'momo');
+        if ($reference === '') {
+            return $reservation;
+        }
+
+        $this->confirmFromCampay($reservation, $reference, $reservations);
 
         return $reservation->fresh();
+    }
+
+    public function applyWebhook(Request $request)
+    {
+        $external = trim((string) $request->input('external_reference', ''));
+        $reference = trim((string) $request->input('reference', ''));
+        if ($reference === '' || $external === '') {
+            return false;
+        }
+        $reservation = $this->reservationFromExternal($external);
+        if (! $reservation) {
+            return false;
+        }
+        $prefixed = (bool) preg_match('/^coth-\d+$/', $external);
+        if (! $prefixed && ! $this->awaitingMomo($reservation)) {
+            return false;
+        }
+        $body = app(\App\Services\CampayCollectService::class)->transaction($reference);
+        $matched = is_array($body) ? $this->reservationFromExternal(isset($body['external_reference']) ? $body['external_reference'] : '') : null;
+        if (! $matched || (int) $matched->id !== (int) $reservation->id) {
+            return $prefixed;
+        }
+        if (! $prefixed) {
+            $paidPhone = preg_replace('/\D/', '', (string) (isset($body['phone_number']) ? $body['phone_number'] : (isset($body['from']) ? $body['from'] : '')));
+            $bookPhone = preg_replace('/\D/', '', (string) $reservation->phone);
+            if ($paidPhone !== '' && $bookPhone !== '' && substr($paidPhone, -9) !== substr($bookPhone, -9)) {
+                return false;
+            }
+        }
+        $this->confirmFromCampay($reservation, $reference, app(CothReservationService::class));
+
+        return true;
     }
 
     public function handleStripe($sessionId, CothReservationService $reservations)
@@ -75,49 +114,89 @@ class CothPaymentService
         }
         $paid = isset($session->payment_status) && $session->payment_status === 'paid';
         $amount = isset($session->amount_total) ? (int) $session->amount_total : 0;
-        $reservations->applyGateway($reservation, $paid, $amount, (string) $sessionId, 'card');
+        $reservations->applyVerifiedPayment($reservation, $paid, $amount, (string) $sessionId, 'card');
 
         return $reservation->fresh();
     }
 
-    protected function campayLink(CothReservation $reservation)
+    public function confirmFromCampay(CothReservation $reservation, $reference, CothReservationService $reservations)
     {
-        $token = config('services.campay.token') ?: getenv('CAMPAY_TOKEN') ?: getenv('MOMO_TOKEN');
-        $payload = json_encode([
-            'amount' => (string) $reservation->amount_due,
-            'from' => preg_replace('/\D/', '', (string) $reservation->phone),
-            'currency' => 'XAF',
-            'external_reference' => (string) $reservation->id,
-            'redirect_url' => route('coth.campay'),
-            'failure_redirect_url' => route('coth.campay'),
-            'payment_options' => 'MOMO',
-        ]);
-        $curl = curl_init();
-        curl_setopt_array($curl, [
-            CURLOPT_URL => 'https://www.campay.net/api/get_payment_link/',
-            CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_TIMEOUT => 25,
-            CURLOPT_CUSTOMREQUEST => 'POST',
-            CURLOPT_POSTFIELDS => $payload,
-            CURLOPT_HTTPHEADER => [
-                'Authorization: Token '.$token,
-                'Content-Type: application/json',
-                'Accept: application/json',
-            ],
-        ]);
-        $raw = curl_exec($curl);
-        $err = curl_error($curl);
-        curl_close($curl);
-        if ($err) {
-            throw new \RuntimeException('Could not start mobile money.');
+        $reference = trim((string) $reference);
+        $body = app(\App\Services\CampayCollectService::class)->transaction($reference);
+        if (! is_array($body)) {
+            Log::info('COTH Campay lookup failed', ['reservation' => $reservation->id]);
+
+            return 'pending';
         }
-        $decoded = json_decode((string) $raw, true);
-        if (! is_array($decoded) || empty($decoded['link'])) {
-            Log::info('COTH Campay link failed', ['body' => substr((string) $raw, 0, 400)]);
-            throw new \RuntimeException('Could not start mobile money.');
+        $status = strtoupper(trim((string) (isset($body['status']) ? $body['status'] : '')));
+        $external = trim((string) (isset($body['external_reference']) ? $body['external_reference'] : ''));
+        $matched = $this->reservationFromExternal($external);
+        if (! $matched || (int) $matched->id !== (int) $reservation->id) {
+            Log::info('COTH Campay reference did not match the reservation', ['reservation' => $reservation->id]);
+
+            return 'pending';
+        }
+        $amount = isset($body['amount']) ? (int) round((float) $body['amount']) : 0;
+        if ($status === 'SUCCESSFUL') {
+            return $reservations->applyVerifiedPayment($reservation, true, $amount, $reference, 'momo');
+        }
+        if (in_array($status, ['FAILED', 'CANCELLED', 'CANCELED', 'REJECTED', 'EXPIRED'], true)) {
+            return $reservations->applyVerifiedPayment($reservation, false, $amount, $reference, 'momo');
         }
 
-        return $decoded['link'];
+        return 'pending';
+    }
+
+    protected function campayLink(CothReservation $reservation, $momoPhone = null)
+    {
+        $collect = app(\App\Services\CampayCollectService::class);
+        $phone = $collect->momoNumber($momoPhone !== null && trim((string) $momoPhone) !== '' ? $momoPhone : $reservation->phone);
+        if (! $phone) {
+            throw new \RuntimeException('Mobile Money needs an MTN or Orange number. Enter that number, or pay with Visa.');
+        }
+        $token = config('services.campay.token') ?: getenv('CAMPAY_TOKEN') ?: getenv('MOMO_TOKEN');
+        $payload = json_encode([
+            'amount' => (string) (int) $reservation->amount_due,
+            'from' => $phone,
+            'currency' => 'XAF',
+            'description' => 'Chill On The Hill '.$reservation->reference,
+            'external_reference' => 'coth-'.$reservation->id,
+            'redirect_url' => route('coth.campay'),
+            'failure_redirect_url' => route('coth.campay'),
+            'webhook' => url('/pay/campay/webhook'),
+            'payment_options' => 'MOMO',
+        ]);
+        $raw = '';
+        $err = '';
+        for ($attempt = 0; $attempt < 2; $attempt++) {
+            $curl = curl_init();
+            curl_setopt_array($curl, [
+                CURLOPT_URL => 'https://www.campay.net/api/get_payment_link/',
+                CURLOPT_RETURNTRANSFER => true,
+                CURLOPT_TIMEOUT => 25,
+                CURLOPT_CUSTOMREQUEST => 'POST',
+                CURLOPT_POSTFIELDS => $payload,
+                CURLOPT_HTTPHEADER => [
+                    'Authorization: Token '.$token,
+                    'Content-Type: application/json',
+                    'Accept: application/json',
+                ],
+            ]);
+            $raw = curl_exec($curl);
+            $err = curl_error($curl);
+            curl_close($curl);
+            $decoded = json_decode((string) $raw, true);
+            if (! $err && is_array($decoded) && ! empty($decoded['link'])) {
+                return $decoded['link'];
+            }
+        }
+        Log::info('COTH Campay link failed', ['body' => substr((string) $raw, 0, 400), 'curl' => $err]);
+        $decoded = json_decode((string) $raw, true);
+        if (is_array($decoded) && ! empty($decoded['message'])) {
+            throw new \RuntimeException('Mobile Money could not start: '.$decoded['message']);
+        }
+
+        throw new \RuntimeException('Could not start mobile money.');
     }
 
     protected function stripeLink(CothReservation $reservation)
@@ -145,8 +224,18 @@ class CothPaymentService
 
     protected function reservationFromExternal($external)
     {
-        $id = (int) explode(',', (string) $external)[0];
+        $external = trim((string) $external);
+        if (preg_match('/^coth-(\d+)$/', $external, $match)) {
+            return CothReservation::find((int) $match[1]);
+        }
+        $id = (int) explode(',', $external)[0];
 
         return $id > 0 ? CothReservation::find($id) : null;
+    }
+
+    protected function awaitingMomo(CothReservation $reservation)
+    {
+        return in_array($reservation->status, ['held', 'expired'], true)
+            && in_array((string) $reservation->payment_status, ['pending', 'failed', 'unpaid', ''], true);
     }
 }

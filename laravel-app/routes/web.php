@@ -104,12 +104,14 @@ Route::get('/chill-on-the-hill/verify/{token}', 'CothController@verify')->name('
 Route::post('/chill-on-the-hill/verify/{token}/otp', 'CothController@verifyOtp')->name('coth.otp');
 Route::post('/chill-on-the-hill/verify/{token}/resend', 'CothController@resendOtp')->middleware('throttle:3,10')->name('coth.resend');
 
-// Stage 3: Payment.
-Route::get('/chill-on-the-hill/payment/{token}', 'CothController@payment')->name('coth.payment');
-Route::post('/chill-on-the-hill/payment/{token}/pay', 'CothController@pay')->name('coth.pay');
+// Stage 3: Payment. Campay and Stripe returns must be registered before {token},
+// otherwise "campay" and "stripe" are treated as reservation tokens and 404.
 Route::get('/chill-on-the-hill/payment/campay', 'CothController@campayReturn')->name('coth.campay');
 Route::get('/chill-on-the-hill/payment/stripe', 'CothController@stripeReturn')->name('coth.stripe');
+Route::get('/chill-on-the-hill/payment/{token}', 'CothController@payment')->where('token', '[A-Za-z0-9]+')->name('coth.payment');
+Route::post('/chill-on-the-hill/payment/{token}/pay', 'CothController@pay')->where('token', '[A-Za-z0-9]+')->name('coth.pay');
 Route::get('/chill-on-the-hill/reservation/{token}', 'CothController@show')->name('coth.show');
+Route::get('/chill-on-the-hill/reservation/{token}/invoice', 'CothController@invoice')->name('coth.invoice');
 Route::get('/system-test', 'SystemTestController@show')->name('system.test');
 Route::post('/system-test/phone', 'SystemTestController@phone')->middleware('throttle:12,1')->name('system.test.phone');
 Route::post('/system-test/code', 'SystemTestController@sendCode')->middleware('throttle:6,1')->name('system.test.code');

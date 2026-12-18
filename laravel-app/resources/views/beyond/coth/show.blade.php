@@ -86,6 +86,9 @@
                     @endif
                 </dl>
                 <p class="text-sm text-white/70 mt-4">The deposit is non-refundable. This link is your reservation record.</p>
+                @if ($reservation->status === 'confirmed')
+                    <p class="text-sm mt-2"><a class="text-brand-gold underline" href="{{ route('coth.invoice', $reservation->public_token) }}">Open the invoice</a></p>
+                @endif
                 @if ($reservation->payment_status === 'needs_reconciliation')
                     <p class="text-sm mt-3">A payment arrived after the hold ended. Staff will reconcile it. This table was not reserved automatically.</p>
                 @endif

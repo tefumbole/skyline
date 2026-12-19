@@ -471,8 +471,22 @@
                             <th>Amount Paid</th>
                             <td>{{ number_format($paidAmount, 2) }}</td>
                         </tr>
+                        @php
+                            $depositApplied = 0;
+                            foreach ($lims_payment_data as $payment_data) {
+                                if (strcasecmp((string) $payment_data->paying_method, 'Deposit') === 0) {
+                                    $depositApplied += (float) $payment_data->amount;
+                                }
+                            }
+                        @endphp
+                        @if($depositApplied > 0.009)
                         <tr>
-                            <th>{{ (int) $lims_sale_data->payment_status === 2 ? 'Amount Due' : 'Amount Pending' }}</th>
+                            <th>Deposit</th>
+                            <td>{{ number_format($depositApplied, 2) }}</td>
+                        </tr>
+                        @endif
+                        <tr>
+                            <th>Balance</th>
                             <td>{{ number_format(max(0, $dueAmount), 2) }}</td>
                         </tr>
                         <tr>
@@ -576,9 +590,16 @@
     }
     $sunmiTotals[] = ['label' => 'Total', 'value' => $sunmiMoney($lims_sale_data->grand_total)];
     $sunmiTotals[] = ['label' => 'Paid', 'value' => $sunmiMoney($paidAmount)];
-    if ($dueAmount > 0.009) {
-        $sunmiTotals[] = ['label' => (int) $lims_sale_data->payment_status === 2 ? 'Due' : 'Pending', 'value' => $sunmiMoney($dueAmount)];
+    $sunmiDeposit = 0;
+    foreach ($lims_payment_data as $payment_data) {
+        if (strcasecmp((string) $payment_data->paying_method, 'Deposit') === 0) {
+            $sunmiDeposit += (float) $payment_data->amount;
+        }
     }
+    if ($sunmiDeposit > 0.009) {
+        $sunmiTotals[] = ['label' => 'Deposit', 'value' => $sunmiMoney($sunmiDeposit)];
+    }
+    $sunmiTotals[] = ['label' => 'Balance', 'value' => $sunmiMoney(max(0, $dueAmount))];
     if ((int) $lims_sale_data->payment_status === 2) {
         $sunmiStatus = 'Due';
     } elseif ((int) $lims_sale_data->payment_status === 3) {

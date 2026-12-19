@@ -692,7 +692,7 @@ class CothReservationService
             $row->gateway_reference = $reference;
             $row->pay_method = $method;
             $row->customer_id = $this->customerId($row);
-            $row->sale_id = $this->recordSale($row);
+            $row->sale_id = null;
             $row->save();
             $this->creditReservationDeposit($row);
             $this->setSlotStatus($row, 'held', 'booked');
@@ -734,7 +734,7 @@ class CothReservationService
             $row->pay_method = 'later';
             $row->status = 'confirmed';
             $row->customer_id = $this->customerId($row);
-            $row->sale_id = $this->recordSale($row);
+            $row->sale_id = null;
             $row->save();
             $this->setSlotStatus($row, 'held', 'booked');
             $this->confirmChairHold($row);
@@ -767,11 +767,15 @@ class CothReservationService
         }
         $delta = $paid - $already;
         if ($delta < 1) {
+            app(\App\Support\CustomerDepositApply::class)->applyOpenForCustomer($customer->id);
+
             return;
         }
         $customer->deposit = (float) $customer->deposit + $delta;
         $customer->save();
         if (! Schema::hasTable('deposits')) {
+            app(\App\Support\CustomerDepositApply::class)->applyOpenForCustomer($customer->id);
+
             return;
         }
         $deposit = new \App\Deposit();
@@ -789,6 +793,7 @@ class CothReservationService
             $deposit->status = 1;
         }
         $deposit->save();
+        app(\App\Support\CustomerDepositApply::class)->applyOpenForCustomer($customer->id);
     }
 
     /**

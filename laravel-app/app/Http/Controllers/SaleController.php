@@ -1177,6 +1177,7 @@ class SaleController extends Controller
 
                 $paypal_data['total'] = $total;
                 $response = $provider->setExpressCheckout($paypal_data);
+                $this->applyCustomerDeposit($lims_sale_data);
                 if (! empty($posGuarded)) {
                     $this->queuePosSaleNotice($lims_sale_data, $request);
                     app(\App\Services\Sales\OrderSubmissionService::class)->commit($posSubmission, $lims_sale_data);
@@ -1195,6 +1196,7 @@ class SaleController extends Controller
             }
         }
 
+        $this->applyCustomerDeposit($lims_sale_data);
         if (! empty($posGuarded)) {
             $this->queuePosSaleNotice($lims_sale_data, $request);
             app(\App\Services\Sales\OrderSubmissionService::class)->commit($posSubmission, $lims_sale_data);
@@ -1244,6 +1246,7 @@ class SaleController extends Controller
 
         if (! empty($data['momo_verified'])) {
             $this->finishVerifiedPosMomo($lims_sale_data, $request, $lims_customer_data, $mail_data, $biller, $net_unit_price, $data);
+            $this->applyCustomerDeposit($lims_sale_data);
             $message = ' Sale created successfully';
         } elseif (! empty($data['pos'])) {
             $message = 'Sale created successfully';
@@ -3607,6 +3610,23 @@ class SaleController extends Controller
         return $paidAmount > 0 ? 3 : 2;
     }
 
+    private function applyCustomerDeposit($sale)
+    {
+        if (! $sale) {
+            return;
+        }
+        try {
+            app(\App\Support\CustomerDepositApply::class)->applyToSale($sale);
+            $fresh = $sale->fresh();
+            if ($fresh) {
+                $sale->paid_amount = $fresh->paid_amount;
+                $sale->payment_status = $fresh->payment_status;
+            }
+        } catch (\Throwable $e) {
+            \Log::warning('Deposit was not applied to sale '.$sale->id.': '.$e->getMessage());
+        }
+    }
+
     public function barcodePng($ref)
     {
         $ref = preg_replace('/[^A-Za-z0-9\-_]/', '', (string) $ref);
@@ -3642,6 +3662,8 @@ class SaleController extends Controller
             return redirect()->route('sales.index')->with('not_permitted', 'Sale not found.');
         }
         app(\App\Services\Restaurant\RestaurantOrderService::class)->releaseRejectedCharges($lims_sale_data);
+        $lims_sale_data = $lims_sale_data->fresh() ?: $lims_sale_data;
+        $this->applyCustomerDeposit($lims_sale_data);
         $lims_sale_data = $lims_sale_data->fresh() ?: $lims_sale_data;
         $cothReservation = null;
         if (strpos((string) $lims_sale_data->reference_no, 'coth-') === 0) {

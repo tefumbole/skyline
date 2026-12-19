@@ -150,6 +150,22 @@
             <td>{{ $skyMoney($grand) }}</td>
         </tr>
     </table>
+    @php
+        $depositApplied = 0;
+        foreach ($lims_payment_data as $payment_data) {
+            if (strcasecmp((string) $payment_data->paying_method, 'Deposit') === 0) {
+                $depositApplied += (float) $payment_data->amount;
+            }
+        }
+    @endphp
+    @if($depositApplied > 0.009)
+        <table class="sky-extra">
+            <tr><td>Deposit</td><td class="r">{{ $skyMoney($depositApplied) }}</td></tr>
+        </table>
+    @endif
+    <table class="sky-extra">
+        <tr><td>Balance</td><td class="r">{{ $skyMoney($dueAmount) }}</td></tr>
+    </table>
     <div class="sky-badge">{{ $statusLabel }}</div>
     @if($cashierName !== '' || $signatureSrc !== '')
         <div class="sky-sign">

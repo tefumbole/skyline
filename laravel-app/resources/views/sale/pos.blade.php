@@ -1741,6 +1741,10 @@
                                     <div class="pos-pay-bar">
                                     <div class="payment-amount">
                                         <h2>{{trans('file.grand total')}} <span id="grand-total">0</span></h2>
+                                        <div class="pos-deposit-balance" style="margin-top:6px;font-size:14px;color:#0c1830;">
+                                            <div>Deposit <strong id="pos-deposit-used">0</strong></div>
+                                            <div>Balance <strong id="pos-balance-after-deposit">0</strong></div>
+                                        </div>
                                     </div>
                                     <div class="payment-options">
                                         {{--                        <div class="column-5">--}}
@@ -3221,6 +3225,7 @@
             $('#customer-amount-owing').text(formatMoney(customer_owing[id] || 0));
             $('#customer-balance-panel').show();
         }
+        showDepositBalance();
         if (id) {
             $.get('/sales/getcustomergroup/' + id, function(data) {
                 customer_group_rate = (data / 100);
@@ -3398,6 +3403,7 @@
             } else {
                 $('#customer-balance-panel').hide();
             }
+            showDepositBalance();
         });
 
         $('select[name="biller_id"]').on('change', function() {
@@ -4594,6 +4600,7 @@
                             if(parseFloat($('input[name="grand_total"]').val()) >= value['minimum_amount']) {
                                 $('input[name="grand_total"]').val($('input[name="grand_total"]').val() - value['amount']);
                                 $('#grand-total').text(formatMoney($('input[name="grand_total"]').val()));
+                                showDepositBalance();
                                 if(!$('input[name="coupon_active"]').val())
                                     alert('Congratulation! You got '+value['amount']+' '+currency+' discount');
                                 $(".coupon-check").prop("disabled",true);
@@ -4613,6 +4620,7 @@
                             grand_total = grand_total - coupon_discount;
                             $('input[name="grand_total"]').val(grand_total);
                             $('#grand-total').text(formatMoney(grand_total));
+                            showDepositBalance();
                             if(!$('input[name="coupon_active"]').val())
                                 alert('Congratulation! You got '+value['amount']+'% discount');
                             $(".coupon-check").prop("disabled",true);
@@ -4791,6 +4799,18 @@
             $('#shipping-cost').text(formatMoney(shipping_cost));
             $('#grand-total').text(formatMoney(grand_total));
             $('input[name="grand_total"]').val(grand_total.toFixed(2));
+            showDepositBalance();
+        }
+
+        function showDepositBalance() {
+            var id = posCustomerId();
+            var available = id ? (parseFloat(deposit[id]) || 0) : 0;
+            if (available < 0) available = 0;
+            var total = moneyNumber($('#grand-total').text());
+            if (!total) total = 0;
+            var used = Math.min(available, total);
+            $('#pos-deposit-used').text(formatMoney(used));
+            $('#pos-balance-after-deposit').text(formatMoney(Math.max(0, total - used)));
         }
 
         function hide() {

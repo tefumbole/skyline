@@ -25,6 +25,7 @@ class PaymentController extends Controller
     public function index()
     {
         $this->applyReceivedMomo();
+        app(\App\Support\CustomerDepositApply::class)->applyOpenBills();
         $sales = $this->awaitingSales();
         $bills = $this->clientBills($sales);
         $lims_account_list = Account::orderByDesc('id')->get();
@@ -35,6 +36,7 @@ class PaymentController extends Controller
     public function AwaitingPayments($id)
     {
         $this->applyReceivedMomo();
+        app(\App\Support\CustomerDepositApply::class)->applyOpenForCustomer($id);
         $sales = $this->awaitingSales($id);
         $bills = $this->clientBills($sales);
         $lims_account_list = Account::orderByDesc('id')->get();
@@ -47,6 +49,7 @@ class PaymentController extends Controller
         if (! $customer || $this->isSharedCustomer($customer)) {
             return redirect()->route('payment.index')->with('not_permitted', 'Open that walk-in bill and print it on its own.');
         }
+        app(\App\Support\CustomerDepositApply::class)->applyOpenForCustomer($customer->id);
         $sales = $this->awaitingSales($customer->id)->sortBy(function ($sale) {
             return $sale->created_at ? $sale->created_at->format('Y-m-d H:i:s') : '';
         })->values();

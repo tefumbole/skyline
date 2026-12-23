@@ -45,7 +45,7 @@
         <link rel="stylesheet" href="<?php echo asset('public/css/dropzone.css') ?>">
         <link rel="stylesheet" href="<?php echo asset('public/css/custom.css') ?>">
         @if(request()->routeIs('sale.pos'))
-        <link rel="stylesheet" href="<?php echo asset('public/css/pos-mobile.css') ?>?v=2">
+        <link rel="stylesheet" href="<?php echo asset('public/css/pos-mobile.css') ?>?v=8">
         @endif
 
 
@@ -5043,6 +5043,6 @@
         @include('calls.overlay')
       @endif
       <script src="{{ asset('public/js/money-format.js') }}?v=3"></script>
-      @include('partials.christmas_santa')
+      @include('partials.christmas_flowers')
 </body>
     </html>

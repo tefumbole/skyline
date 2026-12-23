@@ -9,6 +9,7 @@
     .menu-book { background: #070707; padding-bottom: 6rem; }
     .menu-cat-nav { -webkit-overflow-scrolling: touch; scrollbar-width: none; }
     .menu-cat-nav::-webkit-scrollbar { display: none; }
+    .menu-cat-nav .menu-chip-row { display: flex; flex-wrap: wrap; gap: .5rem; }
     .menu-chip {
         scroll-snap-align: start; min-height: 2.65rem; border-radius: 999px;
         padding: .55rem 1rem; font-size: .72rem; font-weight: 700; letter-spacing: .12em;
@@ -118,7 +119,7 @@
 
     @if (count($tabs))
         <div class="menu-cat-nav sticky top-0 z-30 bg-black/95 border-b border-brand-gold/20">
-            <div class="max-w-[1180px] mx-auto px-3 py-2 flex gap-2 overflow-x-auto">
+            <div class="max-w-[1180px] mx-auto px-3 py-2 menu-chip-row">
                 @foreach ($tabs as $index => $tab)
                     @php $tabId = \Illuminate\Support\Str::slug($tab['title']).'-'.$index; @endphp
                     <button type="button" class="menu-chip {{ $index === 0 ? 'is-on' : '' }}" data-chip="{{ $tabId }}" onclick="skyMenuTab('{{ $tabId }}')">{{ $tab['title'] }}</button>

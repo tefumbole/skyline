@@ -236,7 +236,7 @@
         }
         body.beyond-pos-active .pos-table-pick label { margin: 0; color: #3f2a12; font-weight: 800; white-space: nowrap; }
         body.beyond-pos-active .pos-table-pick select { max-width: 280px; border: 2px solid #C5A059; border-radius: 8px; color: #1a1208; font-weight: 700; }
-        @media (max-width: 767px) {
+        @media (max-width: 1199.98px) {
             body.beyond-pos-active .pos-pay-bar { left: 0; }
         }
         body.beyond-pos-active .pos-section .bootstrap-select > .dropdown-toggle,
@@ -315,7 +315,7 @@
         body.beyond-pos-active .pos-section .btn-default .dripicons-plus:before { font-size: 16px; }
         #myTable td:has(> .batch-no) { display: none !important; }
     </style>
-    <script>document.body.classList.add('beyond-pos-active');</script>
+    <script>document.body.classList.add('beyond-pos-active'); document.body.classList.add('pos-pane-menu');</script>
     @if(false)
     <!-- Legacy POS sidebar removed — use Beyond sidebar from layout.main -->
     <nav class="side-navbar shrink">
@@ -1442,6 +1442,10 @@
     <!-- End legacy sidebar -->
     <section class="forms pos-section">
         <div class="container-fluid">
+            <div class="pos-mobile-tabs" role="tablist" aria-label="POS panes">
+                <button type="button" class="is-on" data-pos-pane="menu">Menu</button>
+                <button type="button" data-pos-pane="cart">Cart <span id="pos-cart-count">0</span></button>
+            </div>
             <div class="row">
                 <audio id="mysoundclip1" preload="auto">
                     <source src="{{url('public/beep/beep-timber.mp3')}}"></source>
@@ -2176,20 +2180,26 @@
                         </div>
                     </div>
                     <div class="row">
-                        <div class="col-md-4">
+                        <div class="col-md-4 pos-filter-btn-col">
                             <button class="btn btn-block btn-primary" id="category-filter">{{trans('file.category')}}</button>
                         </div>
-                        <div class="col-md-4">
+                        <div class="col-md-4 pos-filter-btn-col">
                             <button class="btn btn-block btn-info" id="brand-filter">{{trans('file.Brand')}}</button>
                         </div>
-                        <div class="col-md-4">
+                        <div class="col-md-4 pos-filter-btn-col">
                             <button class="btn btn-block btn-danger" id="featured-filter">{{trans('file.Featured')}}</button>
+                        </div>
+                        <div class="col-md-12 pos-cat-chips" id="pos-cat-chips">
+                            <button type="button" class="pos-cat-chip is-on" data-category="0">All</button>
+                            @foreach($lims_category_list as $category)
+                                <button type="button" class="pos-cat-chip" data-category="{{ $category->id }}">{{ $category->name }}</button>
+                            @endforeach
                         </div>
                         <div class="col-md-12 mt-1 table-container">
                             <div class="row ml-2 mt-3 pos-product-grid" id="product-grid">
                                 @foreach($lims_product_list as $product)
                                     @php $posName = \App\Support\PosDisplay::name($product->name, $product->price ?? 0); @endphp
-                                    <div class="col-md-3 product-img sound-btn text-center" title="{{ $posName }}" data-product="{{ $product->code . ' (' . $product->name . ')' }}">
+                                    <div class="col-6 col-md-3 product-img sound-btn text-center" title="{{ $posName }}" data-product="{{ $product->code . ' (' . $product->name . ')' }}">
                                         <img src="{{ \App\Support\PosProductImage::url($product->base_image, false) }}" width="120" height="70" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='{{ asset('public/images/product/zummXD2dvAtI.png') }}';" />
                                         <p class="text-center">{{ $posName }}</p>
                                         <p class="pos-tile-price">{{ (float) ($product->price ?? 0) > 0 ? number_format((float) $product->price, 0) : 'Set price' }}</p>
@@ -2686,22 +2696,23 @@
                     </div>
             </div>
     </section>
+    <button type="button" class="pos-menu-cart-jump" id="pos-menu-cart-jump">
+        <span><span id="pos-jump-count">0</span> items</span>
+        <strong id="pos-jump-total">0</strong>
+        <span>View cart</span>
+    </button>
 
     <script type="text/javascript">
 
         if(localStorage.getItem('pos-expend') != 1) {
             localStorage.setItem("pos-expend", 0);
-        } else {
+        } else if ($(window).outerWidth() > 1199) {
             $("#expend").html('Collapse');
-            if ($(window).outerWidth() > 1199) {
-                $('.products-side').hide(300);
-                $('.pos-side').removeClass('col-md-6');
-                $('.pos-side').addClass('col-md-12');
-            } else {
-                $('.products-side').hide(300);
-                $('.pos-side').removeClass('col-md-6');
-                $('.pos-side').addClass('col-md-12');
-            }
+            $('.products-side').hide(300);
+            $('.pos-side').removeClass('col-md-6');
+            $('.pos-side').addClass('col-md-12');
+        } else {
+            localStorage.setItem("pos-expend", 0);
         }
 
         $('#toggle-btn-product').on('click', function (e) {
@@ -3378,7 +3389,7 @@
                     var safeLabel = $('<div>').text(label).html();
                     var productInfo = $('<div>').text(data.code[index] + ' (' + data.name[index] + ')').html();
                     var image = posTileSrc(data.image[index]);
-                    html += '<div class="col-md-3 product-img sound-btn text-center" title="'+safeLabel+'" data-product="'+productInfo+'">';
+                    html += '<div class="col-6 col-md-3 product-img sound-btn text-center" title="'+safeLabel+'" data-product="'+productInfo+'">';
                     var rawPrice = data.price ? parseFloat(data.price[index]) : 0;
                     var priceLabel = rawPrice > 0 ? rawPrice.toLocaleString() : 'Set price';
                     html += '<img src="'+image+'" width="120" height="70" loading="lazy" decoding="async" onerror="this.onerror=null;this.src=\''+window.POS_PRODUCT_IMAGE_BASE+'zummXD2dvAtI.png\';" /><p class="text-center">'+safeLabel+'</p><p class="pos-tile-price">'+priceLabel+'</p></div>';
@@ -5137,6 +5148,59 @@
                 e.preventDefault();
                 $('#sidebar-toggle-btn').trigger('click');
             });
+
+            var posAllProductsHtml = $('.table-container').html();
+            function posSetPane(pane) {
+                document.body.classList.toggle('pos-pane-menu', pane === 'menu');
+                document.body.classList.toggle('pos-pane-cart', pane === 'cart');
+                $('.pos-mobile-tabs button').removeClass('is-on');
+                $('.pos-mobile-tabs button[data-pos-pane="' + pane + '"]').addClass('is-on');
+                if (pane === 'menu') {
+                    window.scrollTo(0, 0);
+                }
+            }
+            function posRefreshCartJump() {
+                var count = $('#tbody-id tr').length;
+                var total = $('#grand-total').text() || '0';
+                $('#pos-cart-count').text(count);
+                $('#pos-jump-count').text(count);
+                $('#pos-jump-total').text(total);
+            }
+            $('.pos-mobile-tabs').on('click', 'button', function () {
+                posSetPane($(this).data('pos-pane'));
+            });
+            $('#pos-menu-cart-jump').on('click', function () {
+                posSetPane('cart');
+            });
+            $('#pos-cat-chips').on('click', '.pos-cat-chip', function (e) {
+                e.preventDefault();
+                e.stopPropagation();
+                var categoryId = parseInt($(this).data('category'), 10) || 0;
+                $('#pos-cat-chips .pos-cat-chip').removeClass('is-on');
+                $(this).addClass('is-on');
+                function posScrollToProducts() {
+                    var grid = document.querySelector('.table-container');
+                    if (!grid) return;
+                    var top = grid.getBoundingClientRect().top + (window.pageYOffset || document.documentElement.scrollTop) - 124;
+                    window.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+                    document.documentElement.scrollTop = Math.max(0, top);
+                }
+                if (!categoryId) {
+                    $('.table-container').html(posAllProductsHtml);
+                    posScrollToProducts();
+                } else {
+                    $('.table-container').children().remove();
+                    $.get('/sales/getproduct/' + categoryId + '/0', function (data) {
+                        populateProduct(data);
+                        posScrollToProducts();
+                    });
+                }
+            });
+            $(document).on('click', '.product-img, .ibtnDel, .plus, .minus', function () {
+                setTimeout(posRefreshCartJump, 50);
+            });
+            setInterval(posRefreshCartJump, 800);
+            posRefreshCartJump();
         });
     </script>
 @endsection

@@ -187,6 +187,15 @@
     @media (max-width: 1360px) {
         .sky-hotel, .sky-actions .sky-rule { display: none; }
     }
+    @media (max-width: 1199px) {
+        .sky-bar { flex-wrap: wrap; row-gap: 8px; }
+        .sky-menus {
+            order: 3;
+            flex: 1 1 100%;
+            flex-wrap: wrap;
+            overflow-x: visible;
+        }
+    }
     @media (max-width: 1180px) {
         .sky-foot { display: flex; flex-wrap: wrap; row-gap: 6px; justify-content: space-between; }
         .sky-version { order: 2; flex: 1 1 100%; text-align: center; }
@@ -206,9 +215,10 @@
         .sky-menus {
             order: 3;
             flex: 1 1 100%;
+            flex-wrap: wrap;
             gap: 6px;
             padding-bottom: 4px;
-            scroll-snap-type: x mandatory;
+            overflow-x: visible;
         }
         .sky-menus a {
             font-size: 13px;
@@ -217,7 +227,6 @@
             min-height: 44px;
             display: inline-flex;
             align-items: center;
-            scroll-snap-align: start;
         }
         .sky-login { min-height: 44px; }
         input, select, textarea { font-size: 16px; }

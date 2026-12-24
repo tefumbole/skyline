@@ -520,6 +520,9 @@ Route::group(['middleware' => ['auth', 'active', 'intern.compliance']], function
     Route::get('/orders/bar', 'RestaurantOrderController@bar')->name('restaurant.bar');
     Route::get('/orders/ready', 'RestaurantOrderController@ready')->name('restaurant.ready');
     Route::get('/tables', 'TableBoardController@index')->name('tables.index');
+    Route::post('/tables', 'TableBoardController@store')->name('tables.store');
+    Route::post('/tables/{table}/save', 'TableBoardController@update')->where('table', '[0-9]+')->name('tables.save');
+    Route::post('/tables/{table}/remove', 'TableBoardController@destroy')->where('table', '[0-9]+')->name('tables.remove');
     Route::get('/tables/{table}', 'TableBoardController@show')->where('table', '[0-9]+')->name('tables.show');
     Route::get('/tables/{table}/orders/{sale}', 'TableBoardController@editOrder')->where('table', '[0-9]+')->where('sale', '[0-9]+')->name('tables.order.edit');
     Route::post('/tables/{table}/orders/{sale}', 'TableBoardController@updateOrder')->where('table', '[0-9]+')->where('sale', '[0-9]+')->name('tables.order.update');

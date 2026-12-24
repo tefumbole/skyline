@@ -35,6 +35,11 @@ class TableBoard
         return in_array(strtolower((string) $user->roleName()), ['waiter', 'accountant', 'manager'], true);
     }
 
+    public static function canManage($user)
+    {
+        return $user && $user->hasFullAdminAccess();
+    }
+
     public static function money($amount)
     {
         $amount = (float) $amount;

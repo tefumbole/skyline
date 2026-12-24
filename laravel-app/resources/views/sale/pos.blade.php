@@ -80,26 +80,36 @@
         body.beyond-pos-active .payment-amount {
             position: static;
             margin: 0;
-            padding: 8px 18px;
+            padding: clamp(3px, 0.55vw, 6px) clamp(8px, 1.4vw, 14px);
             background: #1a1208 !important;
-            border-top: 3px solid #C5A059;
+            border-top: 2px solid #C5A059;
             text-align: center;
         }
         body.beyond-pos-active .payment-amount h2 {
             margin: 0;
             color: #fffaf3 !important;
-            font-size: 1.35rem;
+            font-size: clamp(0.72rem, 1.35vw, 0.95rem);
             font-weight: 800;
             letter-spacing: .04em;
+            line-height: 1.15;
             text-transform: uppercase;
         }
         body.beyond-pos-active .payment-amount #grand-total {
             display: inline-block;
-            margin-left: 10px;
+            margin-left: 8px;
             color: #C5A059 !important;
-            font-size: 2.4rem;
+            font-size: clamp(1.05rem, 2.6vw, 1.55rem);
             font-weight: 900;
             line-height: 1;
+        }
+        body.beyond-pos-active .pos-deposit-balance {
+            display: flex;
+            justify-content: center;
+            gap: 12px;
+            margin-top: 2px;
+            color: #f6ead0;
+            font-size: clamp(11px, 1.4vw, 13px);
+            line-height: 1.2;
         }
         body.beyond-pos-active .payment-options {
             position: static;
@@ -119,7 +129,7 @@
             padding: 0;
         }
         body.beyond-pos-active .payment-options .btn-custom { min-height: 46px; }
-        body.beyond-pos-active .pos-section { padding-bottom: 280px; }
+        body.beyond-pos-active .pos-section { padding-bottom: 168px; }
         body.beyond-pos-active #myTable .pos-qty {
             display: flex;
             flex-wrap: nowrap;
@@ -1745,9 +1755,9 @@
                                     <div class="pos-pay-bar">
                                     <div class="payment-amount">
                                         <h2>{{trans('file.grand total')}} <span id="grand-total">0</span></h2>
-                                        <div class="pos-deposit-balance" style="margin-top:6px;font-size:14px;color:#0c1830;">
-                                            <div>Deposit <strong id="pos-deposit-used">0</strong></div>
-                                            <div>Balance <strong id="pos-balance-after-deposit">0</strong></div>
+                                        <div class="pos-deposit-balance">
+                                            <span>Deposit <strong id="pos-deposit-used">0</strong></span>
+                                            <span>Balance <strong id="pos-balance-after-deposit">0</strong></span>
                                         </div>
                                     </div>
                                     <div class="payment-options">
@@ -1763,9 +1773,6 @@
                                             </div>
                                             <div class="column-5">
                                                 <button style="background-color: #da7828" type="button" class="btn btn-custom" id="momo-btn"><i class="fa fa-money"></i> Momo</button>
-                                            </div>
-                                            <div class="column-5" style="min-width:180px;">
-                                                <input type="text" id="pos-other-momo" class="form-control" placeholder="Other Momo number" inputmode="tel" autocomplete="off" style="height:42px;">
                                             </div>
                                             {{--                            <div class="column-5">--}}
                                             {{--                                <button style="background-color: #5f27cd" type="button" class="btn btn-custom payment-btn" data-toggle="modal" data-target="#add-payment" id="gift-card-btn"><i class="fa fa-credit-card-alt"></i> GiftCard</button>--}}
@@ -4008,7 +4015,7 @@
             }
             var total = moneyNumber($('#grand-total').text());
             $('#pos-pay-amount').text(Math.round(total).toLocaleString('fr-FR') + ' XAF');
-            var phone = ($('#pos-other-momo').val() || '').trim() || customerPhone();
+            var phone = customerPhone();
             if (phone) $('#momo-collect-phone').val(phone);
             setPosPayMethod(method);
             $('input[name="momo_pay_mode"][value="full"]').prop('checked', true);

@@ -16,7 +16,7 @@
         padding-bottom: env(safe-area-inset-bottom);
     }
     body.beyond-pos-active .pos-section {
-        padding-bottom: 220px;
+        padding-bottom: 176px;
     }
     body.beyond-pos-active .products-side > header.header {
         display: none;
@@ -109,11 +109,15 @@
         min-height: 46px;
         font-size: 15px;
     }
+    body.beyond-pos-active .payment-amount {
+        padding: 4px 10px;
+    }
     body.beyond-pos-active .payment-amount h2 {
-        font-size: 1.05rem;
+        font-size: 0.82rem;
+        line-height: 1.15;
     }
     body.beyond-pos-active .payment-amount #grand-total {
-        font-size: 1.8rem;
+        font-size: 1.35rem;
     }
 }
 
@@ -336,6 +340,13 @@
     }
     body.beyond-pos-active .pos-section {
         padding-top: 62px;
+        padding-bottom: 188px;
+    }
+    body.beyond-pos-active .payment-amount h2 {
+        font-size: 0.78rem;
+    }
+    body.beyond-pos-active .payment-amount #grand-total {
+        font-size: 1.25rem;
     }
     body.beyond-pos-active .pos-cat-chips {
         top: auto;

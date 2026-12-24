@@ -562,9 +562,7 @@ class RestaurantOrderController extends Controller
         if (! RestaurantAccess::canSeeOrders($request->user()) && ! RestaurantAccess::can($request->user(), 'sales-add')) {
             return redirect('/')->with('not_permitted', 'Sorry! You are not allowed to access this module');
         }
-        $tables = RestaurantTable::query()->get()->sortBy(function ($table) {
-            return preg_match('/(\d+)/', (string) $table->name, $match) ? (int) $match[1] : 100000;
-        })->values();
+        $tables = RestaurantTable::numbered();
 
         return view('restaurant.tables', compact('tables'));
     }

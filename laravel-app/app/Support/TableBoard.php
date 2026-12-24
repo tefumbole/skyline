@@ -37,7 +37,12 @@ class TableBoard
 
     public static function canManage($user)
     {
-        return $user && $user->hasFullAdminAccess();
+        if (! $user) {
+            return false;
+        }
+        $role = strtolower(trim((string) $user->roleName()));
+
+        return in_array($role, ['admin', 'super admin', 'owner'], true);
     }
 
     public static function money($amount)

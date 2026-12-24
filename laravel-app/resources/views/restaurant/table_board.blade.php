@@ -61,7 +61,7 @@
     @else
         <div class="table-empty">No table has an open order.</div>
     @endif
-    @if(!empty($canManage))
+    @if(!empty($canManage) && \App\Support\TableBoard::canManage(auth()->user()))
         <div class="table-manage">
             <h2>Manage tables</h2>
             <p class="table-manage-lead">Add a table, rename it, change the description or seats, or delete a table that has no open order.</p>

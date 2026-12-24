@@ -11,7 +11,7 @@ class RestaurantTable extends Model
     public static function numbered()
     {
         return static::query()->where('is_active', 1)->get()->sortBy(function ($table) {
-            return preg_match('/(\d+)/', (string) $table->name, $match) ? (int) $match[1] : 100000;
-        })->values();
+            return strtolower((string) $table->name);
+        }, SORT_NATURAL)->values();
     }
 }

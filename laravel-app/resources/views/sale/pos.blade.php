@@ -1554,7 +1554,7 @@
                             <div class="row">
                                 <div class="col-md-12">
                                     <div class="row">
-                                        <div class="col-md-4">
+                                        <div class="col-md-4 pos-cart-extra">
                                             <div class="form-group">
                                                 <input type="text" id="reference-no" name="reference_no" class="form-control" placeholder="Type reference number" onkeyup='saveValue(this);'/>
                                             </div>
@@ -1564,7 +1564,7 @@
                                         </span>
                                             @endif
                                         </div>
-                                        <div class="col-md-4">
+                                        <div class="col-md-4 pos-cart-extra">
                                             <div class="form-group">
                                                 <input type="hidden" name="warehouse_id_hidden" value="{{ optional($lims_pos_setting_data)->warehouse_id }}">
                                                 <select required id="warehouse_id" name="warehouse_id" class="selectpicker form-control" data-live-search="true"   title="Select warehouse...">
@@ -1574,7 +1574,7 @@
                                                 </select>
                                             </div>
                                         </div>
-                                        <div class="col-md-4">
+                                        <div class="col-md-4 pos-cart-extra">
                                             <div class="form-group">
                                                 <input type="hidden" name="biller_id_hidden" value="{{ optional($lims_pos_setting_data)->biller_id }}">
                                                 <select required id="biller_id" name="biller_id" class="selectpicker form-control" data-live-search="true"   title="Select Biller...">
@@ -1584,7 +1584,7 @@
                                                 </select>
                                             </div>
                                         </div>
-                                        <div class="col-md-4">
+                                        <div class="col-md-4 pos-order-tool">
                                             <div class="form-group">
                                                 @if($lims_pos_setting_data)
                                                     <input type="hidden" name="customer_id_hidden" value="{{$lims_pos_setting_data->customer_id}}">
@@ -1631,28 +1631,28 @@
                                             </div>
                                         </div>
                                         @if(in_array("star_product", $all_permission) || Auth::user()->isSuperAdmin())
-                                            <div class="col-md-2">
+                                            <div class="col-md-2 pos-order-tool">
                                                 <button class="btn btn-default" data-toggle="modal" data-target="#addProduct"> <i class="fa fa-star"></i> Star Sale</button>
                                             </div>
                                         @endif
                                         @if(in_array("zero_stock", $all_permission) || Auth::user()->isSuperAdmin())
                                             @if(!in_array("search_all_products", $all_permission))
-                                                <div class="col-md-3">
+                                                <div class="col-md-3 pos-order-tool">
                                                     <a class="btn btn-default" href="{{ route('sale.search.all.products') }}"> <i class="fa fa-search"></i> Search All Product</a>
                                                 </div>
                                             @else
-                                                <div class="col-md-3">
+                                                <div class="col-md-3 pos-order-tool">
                                                     <a class="btn btn-default" href="{{ route('sale.search.quick.products') }}"> <i class="fa fa-search"></i> Quick Search</a>
                                                 </div>
                                             @endif
                                         @endif
-                                        <div class="col-md-2">
+                                        <div class="col-md-2 pos-cart-extra">
                                             <button id="toggle-btn-product" href="#" class="menu-btn btn btn-default"><i class="fa fa-bars"> </i> <span id="expend">Expend</span> </button>
                                         </div>
-                                        <div class="col-md-1">
+                                        <div class="col-md-1 pos-cart-extra">
                                             <button type="button" id="pos-menu-toggle" class="menu-btn btn btn-default" title="Toggle menu"><i class="fa fa-bars"></i></button>
                                         </div>
-                                        <div class="col-md-12">
+                                        <div class="col-md-12 pos-order-tool">
                                             <div class="search-box form-group input-group">
                                                 @if(in_array("search_on_click", $all_permission))
                                                     <input type="text" name="product_code_name" id="click_productcodeSearch" placeholder="Please type product code and select..." class="form-control" />

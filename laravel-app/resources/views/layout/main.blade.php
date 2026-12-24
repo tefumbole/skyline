@@ -45,7 +45,7 @@
         <link rel="stylesheet" href="<?php echo asset('public/css/dropzone.css') ?>">
         <link rel="stylesheet" href="<?php echo asset('public/css/custom.css') ?>">
         @if(request()->routeIs('sale.pos'))
-        <link rel="stylesheet" href="<?php echo asset('public/css/pos-mobile.css') ?>?v=9">
+        <link rel="stylesheet" href="<?php echo asset('public/css/pos-mobile.css') ?>?v=10">
         @endif
 
 
@@ -806,9 +806,19 @@
                 color: #fff !important;
             }
 
-            .header .btn-pos i,
-            .header .btn-pos i:before {
+            .header .nav-menu > li.nav-item > a.btn-pos,
+            .header .nav-menu > li.nav-item > a.btn-pos i,
+            .header .nav-menu > li.nav-item > a.btn-pos i:before,
+            .header .nav-menu > li.nav-item > a.btn-pos span {
                 color: #10213d !important;
+            }
+            .header .btn-pos {
+                display: inline-flex !important;
+                align-items: center;
+                justify-content: center;
+                gap: 4px;
+                min-height: 36px;
+                padding: 0 10px !important;
             }
 
             .header .badge-danger {
@@ -1484,7 +1494,9 @@
                     flex-shrink: 0;
                 }
                 .header .btn-pos span {
-                    display: none;
+                    display: inline !important;
+                    font-weight: 800;
+                    font-size: 13px;
                 }
                 .content-inner > .page-content,
                 .page .container-fluid {

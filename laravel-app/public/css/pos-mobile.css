@@ -18,6 +18,9 @@
     body.beyond-pos-active .pos-section {
         padding-bottom: 176px;
     }
+    body.beyond-pos-active .account-dock {
+        display: none !important;
+    }
     body.beyond-pos-active .products-side > header.header {
         display: none;
     }
@@ -195,13 +198,26 @@
         border-color: #3f2a12;
     }
     body.beyond-pos-active.pos-pane-menu .pos-side {
+        display: block !important;
+        order: 0;
+    }
+    body.beyond-pos-active.pos-pane-menu .products-side {
+        order: 1;
+    }
+    body.beyond-pos-active.pos-pane-menu .pos-side .pos-cart-extra,
+    body.beyond-pos-active.pos-pane-menu .pos-side .transaction-list,
+    body.beyond-pos-active.pos-pane-menu .pos-side .pos-order-note,
+    body.beyond-pos-active.pos-pane-menu .pos-pay-bar {
         display: none !important;
+    }
+    body.beyond-pos-active.pos-pane-menu .pos-side .card {
+        margin-bottom: 8px;
+    }
+    body.beyond-pos-active.pos-pane-menu .pos-side .card-body {
+        padding-bottom: 8px !important;
     }
     body.beyond-pos-active.pos-pane-cart .products-side {
         display: none !important;
-    }
-    body.beyond-pos-active.pos-pane-menu .pos-pay-bar {
-        display: none;
     }
     body.beyond-pos-active .pos-menu-cart-jump {
         display: flex;
@@ -341,6 +357,9 @@
     body.beyond-pos-active .pos-section {
         padding-top: 62px;
         padding-bottom: 188px;
+    }
+    body.beyond-pos-active.pos-pane-menu .pos-section {
+        padding-bottom: 84px;
     }
     body.beyond-pos-active .payment-amount h2 {
         font-size: 0.78rem;

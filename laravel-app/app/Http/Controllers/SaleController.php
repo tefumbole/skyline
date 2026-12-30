@@ -103,6 +103,11 @@ class SaleController extends Controller
 
     public function index(Request $request)
     {
+        try {
+            app(\App\Services\Restaurant\ReceivedCollects::class)->settle();
+            $this->settlePendingPosMomo();
+        } catch (\Throwable $e) {
+        }
         $role = Role::find(Auth::user()->role_id);
         if($role->hasPermissionTo('sales-index')) {
             $permissions = Role::findByName($role->name)->permissions;
@@ -1601,6 +1606,13 @@ class SaleController extends Controller
                     'url' => $this->posMomoDoneUrl($sale),
                 ]);
             }
+            $sale = $this->completePosMomo($token);
+            if ($sale) {
+                return response()->json([
+                    'status' => 'paid',
+                    'url' => $this->posMomoDoneUrl($sale),
+                ]);
+            }
 
             return response()->json(['status' => 'pending']);
         }
@@ -1648,6 +1660,61 @@ class SaleController extends Controller
         return response()->json(['status' => 'pending']);
     }
 
+    public function settlePendingPosMomo()
+    {
+        if (! \Illuminate\Support\Facades\Schema::hasTable('payment_attempts')) {
+            return;
+        }
+        $attempts = \App\PaymentAttempt::whereIn('status', ['pending', 'unknown'])
+            ->whereNotNull('provider_reference')
+            ->where('updated_at', '>=', now()->subHours(12))
+            ->orderByDesc('id')
+            ->limit(20)
+            ->get();
+        foreach ($attempts as $attempt) {
+            $token = (string) $attempt->external_reference;
+            if ($token === '') {
+                continue;
+            }
+            try {
+                $this->completePosMomo($token);
+            } catch (\Throwable $e) {
+                \Log::warning('POS Mobile Money settlement failed', ['token' => $token, 'error' => $e->getMessage()]);
+            }
+        }
+        $this->settleOpenSaleMomo();
+    }
+
+    protected function settleOpenSaleMomo()
+    {
+        $sales = Sale::where('payment_status', '!=', 4)
+            ->where('updated_at', '>=', now()->subHours(12))
+            ->orderByDesc('id')
+            ->limit(30)
+            ->get();
+        $campay = app(\App\Services\CampayCollectService::class);
+        foreach ($sales as $sale) {
+            $pending = \Illuminate\Support\Facades\Cache::get('invoice-momo:'.$sale->id.':'.\App\Support\SalePayQr::token($sale));
+            if (! is_array($pending) || empty($pending['reference'])) {
+                continue;
+            }
+            if (\App\Services\Restaurant\RestaurantPayments::hasReference($sale->id, $pending['reference'])) {
+                continue;
+            }
+            $pattern = ! empty($pending['external']) ? '/^'.preg_quote($pending['external'], '/').'$/' : null;
+            $outcome = $campay->collectionOutcome($pending['reference'], $pending['amount'], $pending['phone'], $pattern);
+            if ($outcome['state'] !== 'paid' || empty($outcome['confirmed'])) {
+                continue;
+            }
+            \App\Services\Restaurant\RestaurantPayments::recordGateway(
+                $sale,
+                $pending['amount'],
+                $pending['reference'],
+                $sale->user_id
+            );
+        }
+    }
+
     public function completePosMomo($token)
     {
         $pending = $this->posMomoPending($token);
@@ -1659,6 +1726,30 @@ class SaleController extends Controller
             $sale = Sale::find($pending['sale_id']);
             if ($sale && \App\Services\Restaurant\RestaurantPayments::hasReference($sale->id, $pending['reference'])) {
                 return $sale;
+            }
+            if ($sale) {
+                $campay = app(\App\Services\CampayCollectService::class);
+                $pattern = '/^'.preg_quote($pending['external'], '/').'$/';
+                $outcome = $campay->collectionOutcome($pending['reference'], $pending['amount'], $pending['phone'], $pattern);
+                if ($outcome['state'] !== 'paid' || empty($outcome['confirmed'])) {
+                    return null;
+                }
+                $result = \App\Services\Restaurant\RestaurantPayments::recordGateway(
+                    $sale,
+                    $pending['amount'],
+                    $pending['reference'],
+                    isset($pending['user_id']) ? $pending['user_id'] : $sale->user_id
+                );
+                if (in_array($result, ['recorded', 'duplicate', 'paid'], true)) {
+                    $attempt = app(\App\Services\Sales\PaymentAttemptService::class)->findByExternal($token);
+                    if ($attempt && $attempt->status !== 'paid') {
+                        app(\App\Services\Sales\PaymentAttemptService::class)->mark($attempt, 'paid', (string) $pending['reference']);
+                    }
+
+                    return $sale->fresh() ?: $sale;
+                }
+
+                return null;
             }
         }
         $existing = Payment::where('payment_note', $note)->first();

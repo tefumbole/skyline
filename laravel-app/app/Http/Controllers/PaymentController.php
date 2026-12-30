@@ -25,6 +25,7 @@ class PaymentController extends Controller
     public function index()
     {
         $this->applyReceivedMomo();
+        $this->syncAfterResponse();
         app(\App\Support\CustomerDepositApply::class)->applyOpenBills();
         $sales = $this->awaitingSales();
         $bills = $this->clientBills($sales);

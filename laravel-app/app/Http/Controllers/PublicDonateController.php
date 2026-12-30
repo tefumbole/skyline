@@ -460,6 +460,11 @@ class PublicDonateController extends Controller
             ->limit(50);
     }
 
+    public function settleOpen()
+    {
+        $this->refreshOpenDeposits();
+    }
+
     protected function refreshOpenDeposits()
     {
         foreach ($this->openDepositQuery()->get() as $donation) {

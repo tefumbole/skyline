@@ -21,7 +21,7 @@ class ReceivedCollects
 {
     public function settle()
     {
-        if (! Cache::add('skyline.collects.settle', 1, 8)) {
+        if (! Cache::add('skyline.collects.settle', 1, 20)) {
             return;
         }
         $rows = app(CampayPayoutService::class)->confirmedCollections(
